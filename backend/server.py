@@ -75,7 +75,8 @@ def init():
                    "finished_at":"REAL","last_activity":"REAL","updated_at":"REAL",
                    "bytes_downloaded":"INTEGER NOT NULL DEFAULT 0","speed_bps":"INTEGER NOT NULL DEFAULT 0",
                    "host":"TEXT NOT NULL DEFAULT ''","selected_height":"INTEGER","selected_format":"TEXT",
-                   "available_heights":"TEXT","verified_height":"INTEGER"}
+                   "available_heights":"TEXT","verified_height":"INTEGER",
+                   "counter_hidden":"INTEGER NOT NULL DEFAULT 0"}
         for col,definition in additions.items():
             if col not in columns:db.execute(f"ALTER TABLE jobs ADD COLUMN {col} {definition}")
         db.execute("""CREATE TABLE IF NOT EXISTS host_limits(
@@ -175,14 +176,24 @@ def list_jobs(include_completed=True):
 
 def queue_summary():
     with connect() as db:
-        counts={r["status"]:r["n"] for r in db.execute("SELECT status,COUNT(*) n FROM jobs GROUP BY status")}
-        latest=db.execute("SELECT MAX(finished_at) FROM jobs WHERE status='gotowe'").fetchone()[0]
-        unknown=db.execute("SELECT COUNT(*) FROM jobs WHERE status='gotowe' AND finished_at IS NULL").fetchone()[0]
+        rows={r["status"]:dict(r) for r in db.execute("""SELECT status,COUNT(*) n,
+            MAX(finished_at) latest,SUM(finished_at IS NULL) unknown
+            FROM jobs WHERE status!='gotowe' OR counter_hidden=0 GROUP BY status""")}
+        counts={k:r["n"] for k,r in rows.items()}
+        done=rows.get("gotowe",{})
         return {"total":sum(counts.values()),"completed":counts.get("gotowe",0),
                 "active":sum(counts.get(k,0) for k in ("analiza","pobieranie","konwersja")),
                 "waiting":counts.get("oczekuje",0),"deferred":counts.get("odroczono",0),
                 "errors":counts.get("błąd",0),"canceled":counts.get("anulowano",0),
-                "last_completed":latest,"unknown_completed":unknown}
+                "last_completed":done.get("latest"),"unknown_completed":done.get("unknown",0),
+                "counter_reset_supported":True}
+
+def reset_queue_counter():
+    # Keep successful rows (including deduplication keys) and files; only exclude
+    # already committed successes from subsequent statistics.
+    with LOCK, connect() as db:
+        db.execute("UPDATE jobs SET counter_hidden=1 WHERE status='gotowe' AND counter_hidden=0")
+    return queue_summary()
 
 def enqueue(items, expected_folder=None):
     if not isinstance(items,list) or not 1 <= len(items) <= 50:
@@ -266,7 +277,7 @@ def execute(job):
         now=time.time()
         with LOCK,connect() as db:
             cur=db.execute("""UPDATE jobs SET status='gotowe',progress=100,detail='Zweryfikowany MP4',
-                  result=?,finished_at=?,updated_at=?,speed_bps=0,next_attempt=0,verified_height=selected_height WHERE id=? AND status!='anulowano'""",
+                  result=?,finished_at=?,updated_at=?,speed_bps=0,next_attempt=0,verified_height=selected_height,counter_hidden=0 WHERE id=? AND status!='anulowano'""",
                   (result,now,now,jid))
             if cur.rowcount and job.get("host"):
                 db.execute("UPDATE host_limits SET successes=successes+1,updated=? WHERE host=?",(now,job["host"]))
@@ -478,6 +489,10 @@ class Handler(BaseHTTPRequestHandler):
                 data=enqueue(payload.get("items"),payload.get("expected_folder"))
             elif self.path=="/job":
                 data=change_job(payload.get("id"),payload.get("action"))
+            elif self.path=="/reset-counter":
+                if not isinstance(payload,dict) or payload:
+                    raise ValueError("Nieprawidłowe żądanie resetowania licznika")
+                data=reset_queue_counter()
             else:
                 return self.respond(404,{"error":"Nieznany endpoint"})
             self.respond(200,data)

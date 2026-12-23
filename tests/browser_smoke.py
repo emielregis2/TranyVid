@@ -167,6 +167,24 @@ def main():
                         with urllib.request.urlopen(req,timeout=10) as response:assert json.load(response)["added"]==1
                         expect(panel.locator("#jobs .jobFailed")).to_have_count(1,timeout=30000)
                         expect(panel.locator("#queueErrors")).to_have_text("1")
+                        expect(panel.locator("#resetCounter")).to_be_enabled()
+                        panel.once("dialog",lambda dialog:dialog.dismiss())
+                        panel.locator("#resetCounter").click()
+                        expect(panel.locator("#queueCompleted")).to_have_text("3 / 4 gotowe")
+                        panel.once("dialog",lambda dialog:dialog.accept())
+                        panel.locator("#resetCounter").click()
+                        expect(panel.locator("#queueCompleted")).to_have_text("0 / 1 gotowe")
+                        expect(panel.locator("#queueErrors")).to_have_text("1")
+                        expect(panel.locator("#queueLast")).to_have_text("Ostatnie zakończenie: —")
+                        expect(panel.locator("#resetCounter")).to_be_disabled()
+                        assert len(list(a.glob("*.mp4")))==2 and len(list(b.glob("*.mp4")))==1
+                        panel.reload()
+                        expect(panel.locator("#connection")).to_have_text("Połączony")
+                        expect(panel.locator("#queueCompleted")).to_have_text("0 / 1 gotowe")
+                        expect(panel.locator("#jobs .jobFailed")).to_have_count(1)
+                        with closing(sqlite3.connect(root/"state"/"TranyVid"/"queue.sqlite3")) as db:
+                            assert db.execute("SELECT COUNT(*) FROM jobs WHERE status='gotowe' AND counter_hidden=1").fetchone()[0]==3
+                        print("PASS: reset confirmation, retained error/history/files and persistence after panel reload",flush=True)
                         with closing(sqlite3.connect(root/"state"/"TranyVid"/"queue.sqlite3")) as db:
                             before=db.execute("SELECT finished_at FROM jobs WHERE title='Missing synthetic test'").fetchone()[0]
                         panel.locator("#jobs .jobFailed").get_by_role("button",name="Ponów od początku").click()
@@ -181,7 +199,7 @@ def main():
                         panel.locator("#jobs .jobFailed").get_by_role("button",name="Zapomnij").click()
                         expect(panel.locator("#jobs .job")).to_have_count(0,timeout=10000)
                         expect(panel.locator("#queueErrors")).to_have_text("0")
-                        expect(panel.locator("#queueCompleted")).to_have_text("3 / 3 gotowe")
+                        expect(panel.locator("#queueCompleted")).to_have_text("0 / 0 gotowe")
                         print("PASS: red failure, manual restart, forget, no completed rows",flush=True)
                         assert not errors,errors
                         print("BROWSER_ACCEPTANCE_PASS",flush=True)

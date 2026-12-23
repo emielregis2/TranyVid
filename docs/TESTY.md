@@ -55,3 +55,10 @@ Wynik: 38/38 test?w jednostkowych PASS; testy JS widoku i ETA, folder_smoke, que
 - `discovery_smoke.py`: 25 unikalnych materiałów, w tym 12 ukrytych w DOM przed widocznymi lub 12 nadmiarowych widocznych; domyślnie zaznaczone 13, pozostałe odznaczone i dostępne po rozwinięciu. Sprawdza miniatury, 14 pominiętych wariantów jakości, wybór dodatkowych pozycji, zwijanie, ponowny skan i liczbę wybranych zadań.
 
 Wynik: 38/38 testów jednostkowych PASS; testy JS widoku kolejki i ETA, discovery_smoke oraz pełny browser_smoke PASS na neutralnych materiałach lokalnych.
+
+
+## Regresja 0.3.6
+- `test_queue_counter.py`: migracja starej bazy, zachowanie rekordów i plików, utrzymanie deduplikacji, błędów i wszystkich stanów nieukończonych; ponowny reset, restart i liczenie kolejnych sukcesów.
+- `browser_smoke.py`: anulowanie potwierdzenia, reset z zachowaniem błędu i plików, trwałość po ponownym otwarciu panelu, dalsze ponowienie i zapominanie błędu.
+
+Wynik: 39/39 testów jednostkowych PASS; testy JS widoku kolejki i ETA, discovery_smoke oraz pełny browser_smoke PASS na neutralnych materiałach lokalnych.

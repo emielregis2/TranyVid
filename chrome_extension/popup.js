@@ -17,7 +17,7 @@ async function api(path,body){
   const data=await res.json();if(!res.ok)throw Error(data.error||"Błąd połączenia");return data;
 }
 function setOnline(value){
-  online=value;$("connection").textContent=value?"Połączony":"Offline";$("connection").classList.toggle("online",value);$("connectPanel").hidden=value;syncSelection();updateFolderUI();
+  online=value;$("connection").textContent=value?"Połączony":"Offline";$("connection").classList.toggle("online",value);$("connectPanel").hidden=value;syncSelection();updateFolderUI();updateResetUI();
 }
 function updateFolderUI(){
   const picker=cfg?.picker, picking=picker?.state==="open", current=cfg?.folder||"—";
@@ -155,7 +155,13 @@ async function scan(){
   }catch(e){$("scanStatus").textContent="Nie można analizować tej karty. Dodaj adres ręcznie.";}
   finally{$("scan").disabled=false;}
 }
-let displayedJobs=[],jobsRefreshing=false;
+let displayedJobs=[],jobsRefreshing=false,resettingCounter=false,queueGeneration=0,lastSummary=null;
+function updateResetUI(){
+  const button=$("resetCounter");
+  button.disabled=!online||resettingCounter||!lastSummary?.counter_reset_supported||!lastSummary?.completed;
+  button.textContent=resettingCounter?"Zerowanie…":"Resetuj licznik";
+  button.title=online&&lastSummary&&!lastSummary.counter_reset_supported?"Wymagany nowy silnik TranyVid":"Wyzeruj liczbę zakończonych pobrań, zachowując pliki i kolejkę";
+}
 function localTime(epoch){
   if(!epoch)return "";
   const d=new Date(epoch*1000),now=new Date();
@@ -164,6 +170,7 @@ function localTime(epoch){
 }
 const queueMetricsState=newQueueMetricsState();
 function renderSummary(s){
+  lastSummary=s;updateResetUI();
   const active=s.active+s.waiting,deferred=s.deferred;
   let title="Kolejka pusta";
   if(s.total){
@@ -250,14 +257,26 @@ function renderJobs(){
   list.scrollTop=scroll;
 }
 async function refreshJobs(){
-  if(!online||jobsRefreshing)return;
+  if(!online||jobsRefreshing||resettingCounter)return;
   jobsRefreshing=true;
+  const generation=queueGeneration;
   try{
     const [items,summary]=await Promise.all([api("/jobs"),api("/queue-summary")]);
+    if(generation!==queueGeneration)return;
     displayedJobs=items;renderSummary(summary);renderJobs();
-  }catch(e){setOnline(false);msg("Utracono połączenie z silnikiem.",true);}
+  }catch(e){if(generation===queueGeneration){setOnline(false);msg("Utracono połączenie z silnikiem.",true);}}
   finally{jobsRefreshing=false;}
 }
+$("resetCounter").onclick=async()=>{
+  if(!online||resettingCounter||!lastSummary?.counter_reset_supported||!lastSummary?.completed)return;
+  if(!window.confirm("Wyzerować licznik zakończonych pobrań? Pliki, historia, błędy i bieżące zadania pozostaną bez zmian."))return;
+  resettingCounter=true;queueGeneration++;updateResetUI();
+  try{
+    renderSummary(await api("/reset-counter",{}));
+    msg("Licznik zakończonych pobrań został zresetowany.");
+  }catch(e){msg(e.message,true);}
+  finally{resettingCounter=false;updateResetUI();await refreshJobs();}
+};
 $("jobFilter").onchange=renderJobs;
 $("connect").onclick=async()=>{token=$("token").value.trim();await locals.set({token});await connect();};
 $("saveFolder").onclick=saveFolder;

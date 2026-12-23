@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.3.6 — reset licznika pobrań
+- Przycisk „Resetuj licznik” w podsumowaniu kolejki. Po zatwierdzeniu dotychczasowe ukończone pozycje przestają być uwzględniane w statystyce, ale pozostają w bazie i mechanizmie deduplikacji; pliki nie są usuwane.
+- Zadania w toku, oczekujące, odroczone, błędy i anulowane pozostają bez zmian. Kolejne zakończenia są liczone od nowa; reset jest trwały w SQLite.
+
 ## 0.3.5 — limit domyślnej listy materiałów
 - Film główny i maksymalnie 12 widocznych pozycji powiązanych na domyślnej liście; priorytet elementów renderowanych w dokumencie, także poniżej ekranu.
 - Dodatkowe wykryte pozycje są dostępne przez „Pokaż więcej”, początkowo odznaczone. Zwinięcie odznacza dodatkowe pozycje; analiza jakości i dodawanie do kolejki obejmują tylko zaznaczone pozycje widocznej listy.
