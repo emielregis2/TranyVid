@@ -104,6 +104,9 @@ def init():
             db.execute("ALTER TABLE jobs_v037 RENAME TO jobs")
         db.execute("CREATE UNIQUE INDEX IF NOT EXISTS jobs_open_key ON jobs(urls,folder) WHERE status!='gotowe'")
         db.execute("CREATE INDEX IF NOT EXISTS jobs_lookup_key ON jobs(urls,folder)")
+        db.execute("""CREATE TABLE IF NOT EXISTS completion_batches(
+            id TEXT PRIMARY KEY, created REAL NOT NULL, counts TEXT NOT NULL,
+            job_ids TEXT NOT NULL, result TEXT, delivered INTEGER NOT NULL DEFAULT 0)""")
         db.execute("""CREATE TABLE IF NOT EXISTS host_limits(
             host TEXT PRIMARY KEY,cooldown_until REAL NOT NULL,segment_limit INTEGER NOT NULL,
             successes INTEGER NOT NULL DEFAULT 0,updated REAL NOT NULL)""")
@@ -199,10 +202,61 @@ def list_jobs(include_completed=True):
            WHEN status='oczekuje' THEN 1 WHEN status='odroczono' THEN 2 WHEN status='błąd' THEN 3 WHEN status='anulowano' THEN 4 ELSE 5 END,
            COALESCE(finished_at,created) DESC LIMIT 200""",(int(include_completed),))]
 
+def batch_state(db,row):
+    if row["result"]:
+        return json.loads(row["result"])
+    counts=json.loads(row["counts"])
+    ids=json.loads(row["job_ids"])
+    states={}
+    if ids:
+        placeholders=",".join("?" for _ in ids)
+        states={r["id"]:r["status"] for r in db.execute(f"SELECT id,status FROM jobs WHERE id IN ({placeholders})",ids)}
+    finished=sum(states.get(jid)=="gotowe" for jid in ids)
+    unresolved=sum(states.get(jid) not in ("gotowe","błąd","anulowano",None) for jid in ids)
+    issues=len(ids)-finished-unresolved+counts["skipped_failed"]+counts["skipped_invalid"]
+    prior=counts["skipped_completed"]
+    return {"id":row["id"],"selected":counts["selected"],"completed":prior+finished,
+            "previously_completed":prior,"finished":finished,"pending":unresolved,
+            "issues":issues,"done":unresolved==0}
+
+def completion_events():
+    # A completed batch becomes an immutable neutral event on first observation.
+    with LOCK, connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        for row in db.execute("SELECT * FROM completion_batches WHERE result IS NULL").fetchall():
+            state=batch_state(db,row)
+            if state["done"]:
+                db.execute("UPDATE completion_batches SET result=? WHERE id=?",(json.dumps(state),row["id"]))
+        return [json.loads(r["result"]) for r in db.execute("""SELECT result FROM completion_batches
+            WHERE result IS NOT NULL AND delivered=0 ORDER BY created LIMIT 20""")]
+
+def acknowledge_completion(event_id):
+    if not isinstance(event_id,str) or not re.fullmatch(r"[a-f0-9]{32}",event_id):
+        raise ValueError("Nieprawidłowy identyfikator powiadomienia")
+    with LOCK, connect() as db:
+        db.execute("UPDATE completion_batches SET delivered=1 WHERE id=? AND result IS NOT NULL",(event_id,))
+    return {"ok":True}
+
+def completed_file_present(result, folder):
+    # Only a nonempty previously published MP4 still present in the chosen directory.
+    if not isinstance(result,str) or not result:return False
+    try:
+        path=Path(result)
+        if not path.is_absolute() or path.suffix.lower()!=".mp4":return False
+        real=path.resolve(strict=True)
+        return (same_folder(str(real.parent),str(Path(folder).resolve(strict=True)))
+                and real.is_file() and real.stat().st_size>0)
+    except (OSError,ValueError,RuntimeError):
+        return False
+
 def queue_summary():
     with connect() as db:
         db.execute("BEGIN")
         last=db.execute("SELECT value FROM settings WHERE key='last_enqueue'").fetchone()
+        last_batch=json.loads(last[0]) if last else None
+        if last_batch and last_batch.get("batch_id"):
+            row=db.execute("SELECT * FROM completion_batches WHERE id=?",(last_batch["batch_id"],)).fetchone()
+            if row:last_batch["completion"]=batch_state(db,row)
         rows={r["status"]:dict(r) for r in db.execute("""SELECT status,COUNT(*) n,
             MAX(finished_at) latest,SUM(finished_at IS NULL) unknown
             FROM jobs WHERE status!='gotowe' OR counter_hidden=0 GROUP BY status""")}
@@ -214,7 +268,7 @@ def queue_summary():
                 "errors":counts.get("błąd",0),"canceled":counts.get("anulowano",0),
                 "last_completed":done.get("latest"),"unknown_completed":done.get("unknown",0),
                 "counter_reset_supported":True,"redownload_supported":True,
-                "last_enqueue":json.loads(last[0]) if last else None}
+                "last_enqueue":last_batch}
 
 def reset_queue_counter():
     # Keep successful rows (including deduplication keys) and files; only exclude
@@ -230,7 +284,8 @@ def enqueue(items, expected_folder=None, redownload=False):
     if not isinstance(redownload,bool):
         raise ValueError("Nieprawidłowa opcja ponownego pobrania")
     batch={"selected":len(items),"added":0,"redownloaded":0,"skipped_completed":0,
-           "skipped_queued":0,"skipped_failed":0,"skipped_invalid":0}
+           "skipped_queued":0,"skipped_failed":0,"skipped_invalid":0,"restored":0}
+    tracked=[]
     with LOCK, connect() as db:
         cfg=settings()
         folder=normalize_folder(cfg["folder"])
@@ -250,23 +305,31 @@ def enqueue(items, expected_folder=None, redownload=False):
             # The same URL set and destination must not have concurrent unfinished attempts.
             urls=sorted(urls)
             key=json.dumps(urls)
-            existing=db.execute("""SELECT status FROM jobs WHERE urls=? AND folder=?
-                ORDER BY CASE WHEN status='gotowe' THEN 1 ELSE 0 END LIMIT 1""",(key,folder)).fetchone()
+            history=db.execute("""SELECT id,status,result FROM jobs WHERE urls=? AND folder=?
+                ORDER BY CASE WHEN status='gotowe' THEN 1 ELSE 0 END,COALESCE(finished_at,created) DESC""",(key,folder)).fetchall()
+            existing=history[0] if history else None
             status=existing["status"] if existing else None
             if status and status!="gotowe":
                 reason="skipped_failed" if status in ("błąd","anulowano") else "skipped_queued"
                 batch[reason]+=1
+                if reason=="skipped_queued":tracked.append(existing["id"])
                 continue
             if status=="gotowe" and not redownload:
-                batch["skipped_completed"]+=1
-                continue
+                if any(completed_file_present(row["result"],folder) for row in history):
+                    batch["skipped_completed"]+=1
+                    continue
+                batch["restored"]+=1
             title=str(item.get("title",""))[:300]
+            jid=uuid.uuid4().hex
             db.execute("""INSERT INTO jobs(id,title,urls,folder,segments,status,created,host)
                 VALUES (?,?,?,?,?,'oczekuje',?,?)""",
-                (uuid.uuid4().hex,title,key,folder,cfg["segments"],time.time(),host_for(urls)))
+                (jid,title,key,folder,cfg["segments"],time.time(),host_for(urls)))
+            tracked.append(jid)
             batch["added"]+=1
             if status=="gotowe":batch["redownloaded"]+=1
-        batch.update(skipped=len(items)-batch["added"],at=time.time())
+        batch.update(skipped=len(items)-batch["added"],at=time.time(),batch_id=uuid.uuid4().hex)
+        db.execute("INSERT INTO completion_batches(id,created,counts,job_ids) VALUES (?,?,?,?)",
+                   (batch["batch_id"],batch["at"],json.dumps(batch),json.dumps(tracked)))
         db.execute("INSERT OR REPLACE INTO settings VALUES ('last_enqueue',?)",(json.dumps(batch),))
     return dict(batch,folder=folder)
 
@@ -514,6 +577,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(200,list_jobs(include_completed=False))
         if self.path=="/queue-summary":
             return self.respond(200,queue_summary())
+        if self.path=="/completion-events":
+            return self.respond(200,completion_events())
         self.respond(404,{"error":"Nieznany endpoint"})
     def do_POST(self):
         if not self.authorize():
@@ -533,6 +598,8 @@ class Handler(BaseHTTPRequestHandler):
                 data=enqueue(payload.get("items"),payload.get("expected_folder"),payload.get("redownload",False))
             elif self.path=="/job":
                 data=change_job(payload.get("id"),payload.get("action"))
+            elif self.path=="/ack-completion":
+                data=acknowledge_completion(payload.get("id"))
             elif self.path=="/reset-counter":
                 if not isinstance(payload,dict) or payload:
                     raise ValueError("Nieprawidłowe żądanie resetowania licznika")

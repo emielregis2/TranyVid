@@ -154,6 +154,7 @@ function localTime(epoch){
   return d.toDateString()===now.toDateString()?clock:d.toLocaleDateString("pl-PL")+" "+clock;
 }
 const queueMetricsState=newQueueMetricsState();
+let lastNotifiedBatch="";
 function batchText(b){
   const summary="Wybrano: "+b.selected+" · Dodano: "+b.added+" · Pominięto: "+b.skipped;
   const reasons=[];
@@ -162,6 +163,7 @@ function batchText(b){
   if(b.skipped_failed)reasons.push("Błędy/anulowane: "+b.skipped_failed);
   if(b.skipped_invalid)reasons.push("Nieprawidłowe: "+b.skipped_invalid);
   if(b.redownloaded)reasons.push("Ponowne pobrania: "+b.redownloaded);
+  if(b.restored)reasons.push("Brakujący plik: "+b.restored);
   return [summary,reasons.join(" · ")];
 }
 function renderBatch(b){
@@ -172,6 +174,16 @@ function renderBatch(b){
   const [summary,details]=batchText(b);
   box.append(node("small","Ostatnie zlecenie · "+localTime(b.at),"muted"),node("strong",summary));
   if(details)box.append(node("small",details));
+  if(b.completion){
+    const c=b.completion;
+    const status=c.done?(c.issues?"Zlecenie zakończone — wymaga uwagi: "+c.issues:"Zlecenie zakończone"):
+      "Zlecenie w toku · pozostało: "+c.pending;
+    box.append(node("strong",status+" · Gotowe: "+c.completed+" / "+c.selected));
+    if(c.done&&lastNotifiedBatch!==c.id){
+      lastNotifiedBatch=c.id;
+      chrome.runtime.sendMessage({type:"tranyvid-completion"}).catch(()=>{});
+    }
+  }
 }
 function updateRedownloadUI(){
   const cb=$("redownload");
@@ -338,6 +350,7 @@ $("download").onclick=async()=>{
     $("redownload").checked=false;
     queueGeneration++;
     renderBatch(data);
+    chrome.runtime.sendMessage({type:"tranyvid-completion"}).catch(()=>{});
     msg("Dodano: "+data.added+", pominięto: "+data.skipped+" · "+data.folder);
     await refreshJobs();
   }catch(e){msg(e.message,true);await refreshSettings();}

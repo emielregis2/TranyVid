@@ -20,7 +20,9 @@ class EnqueueBatchTests(unittest.TestCase):
             items=[{"title":"Clip "+str(i),"urls":["https://example.test/clip/"+str(i)]} for i in range(13)]
             self.assertEqual(app.enqueue(items[:7])["added"],7)
             with app.connect() as db:
-                db.execute("UPDATE jobs SET status='gotowe',finished_at=10")
+                for i in range(7):
+                    file=out/f"Clip {i}.mp4";file.write_bytes(b"published")
+                    db.execute("UPDATE jobs SET status='gotowe',finished_at=10,result=? WHERE title=?",(str(file),"Clip "+str(i)))
                 original_ids={r[0] for r in db.execute("SELECT id FROM jobs")}
             app.reset_queue_counter()
             batch=app.enqueue(items)

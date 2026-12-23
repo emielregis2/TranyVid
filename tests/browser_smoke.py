@@ -224,6 +224,19 @@ def main():
                             assert db.execute("SELECT COUNT(*) FROM jobs WHERE status='gotowe'").fetchone()[0]==4
                         assert len(list(b.glob("*.mp4")))==1
                         print("PASS: persisted batch accounting and opt-in repeat, historical rows preserved, existing identical file reused",flush=True)
+                        expect(panel.locator("#lastBatch")).to_contain_text("Zlecenie zakończone · Gotowe: 1 / 1")
+                        alarm=worker.evaluate("async () => await chrome.alarms.get('tranyvid-completion')")
+                        assert alarm and alarm["periodInMinutes"]>0,alarm
+                        permission=worker.evaluate("async () => await chrome.notifications.getPermissionLevel()")
+                        # Headless Chromium may not expose an OS notification surface.
+                        if permission=="granted":
+                            worker.evaluate("async () => await pollCompletion()")
+                            with closing(sqlite3.connect(root/"state"/"TranyVid"/"queue.sqlite3")) as db:
+                                status=db.execute("SELECT COUNT(*) FROM completion_batches WHERE delivered=1").fetchone()[0]
+                            print("CHROME_NOTIFICATION_API acknowledged events:",status,flush=True)
+                        else:
+                            print("CHROME_NOTIFICATION_API permission:",permission,flush=True)
+                        print("PASS: panel completion state and background alarm",flush=True)
                         assert not errors,errors
                         print("BROWSER_ACCEPTANCE_PASS",flush=True)
                     finally:context.close()

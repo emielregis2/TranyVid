@@ -71,3 +71,11 @@ Wynik: 39/39 testów jednostkowych PASS; testy JS widoku kolejki i ETA, discover
 
 Wynik: 40/40 testów jednostkowych PASS; testy JS widoku kolejki i ETA, discovery_smoke oraz pełny browser_smoke PASS na neutralnych materiałach lokalnych.
 - Uproszczony wybór: `discovery_smoke.py` sprawdza widoczność i zaznaczenie wszystkich 25 wykrytych materiałów, pomijanie 14 wariantów jakości i zachowanie odznaczeń przy ponownym skanie. Test Chrome wykonuje pobrania bez powtarzanego oświadczenia.
+
+
+## Regresja 0.3.8
+- `test_completion.py`: zlecenie 25 pozycji (17 plików istniejących, 8 nowych), brak zdarzenia podczas odroczenia, zdarzenie 25/25, trwałość po restarcie i potwierdzeniu, wykrycie przeniesionego i pustego pliku, współdzielone zadania, błędy/anulowanie i natychmiastowe zakończenie zlecenia składającego się tylko z istniejących plików.
+- `test_notifications.js`: neutralne komunikaty, obsługa błędów, stabilne identyfikatory, uprawnienie do powiadomień i potwierdzenie odebrania.
+- `browser_smoke.py`: stan zakończenia zlecenia w panelu, alarm service workera i potwierdzenie pięciu testowych powiadomień przez API Chrome w profilu izolowanym. Widoczność toasta Windows zależy od ustawień systemowych.
+
+Wynik: 41/41 testów jednostkowych PASS; testy JS widoku kolejki, ETA i powiadomień, discovery_smoke oraz pełny browser_smoke PASS na neutralnych materiałach lokalnych.

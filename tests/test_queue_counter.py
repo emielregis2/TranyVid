@@ -29,12 +29,13 @@ class QueueCounterTests(unittest.TestCase):
             statuses=["gotowe","pobieranie","oczekuje","odroczono","błąd","anulowano"]
             items=[{"title":"Test "+str(i),"urls":["https://example.test/video/"+str(i)]} for i in range(len(statuses))]
             self.assertEqual(app.enqueue(items)["added"],len(statuses))
+            final=out/"published.mp4";final.write_bytes(b"published")
             with app.connect() as db:
                 for i,status in enumerate(statuses):
                     db.execute("UPDATE jobs SET status=?,finished_at=?,progress=20,bytes_downloaded=123 WHERE title=?",
                         (status,10 if status=="gotowe" else None,"Test "+str(i)))
+                db.execute("UPDATE jobs SET result=? WHERE title='Test 0'",(str(final),))
                 before=[dict(r) for r in db.execute("SELECT * FROM jobs ORDER BY id")]
-            final=out/"published.mp4";final.write_bytes(b"published")
             old=app.queue_summary()
             self.assertEqual((old["total"],old["completed"],old["unknown_completed"],old["last_completed"]),(7,2,1,10))
             summary=app.reset_queue_counter()
