@@ -126,7 +126,6 @@ def main():
                         expect(panel.locator("#message")).to_contain_text("Aktywny katalog zapisany")
                         panel.locator(".video input").nth(2).uncheck()
                         expect(panel.locator("#selectedCount")).to_have_text("2 / 3")
-                        panel.locator("#authorized").check()
                         panel.locator("#download").click()
                         expect(panel.locator("#message")).to_contain_text("Dodano: 2",timeout=10000)
                         panel.locator("#folder").fill(str(b));panel.locator("#saveFolder").click()
@@ -201,6 +200,30 @@ def main():
                         expect(panel.locator("#queueErrors")).to_have_text("0")
                         expect(panel.locator("#queueCompleted")).to_have_text("0 / 0 gotowe")
                         print("PASS: red failure, manual restart, forget, no completed rows",flush=True)
+                        # A completed item is skipped by default and the reason stays in the summary.
+                        expect(panel.locator("#redownload")).to_be_enabled()
+                        expect(panel.locator("#redownload")).not_to_be_checked()
+                        panel.locator("#selectNone").click()
+                        panel.locator(".video input").nth(2).check()
+                        panel.locator("#download").click()
+                        expect(panel.locator("#lastBatch")).to_contain_text("Wybrano: 1 · Dodano: 0 · Pominięto: 1")
+                        expect(panel.locator("#lastBatch")).to_contain_text("Już ukończone: 1")
+                        expect(panel.locator("#queueCompleted")).to_have_text("0 / 0 gotowe")
+                        panel.reload()
+                        expect(panel.locator("#lastBatch")).to_contain_text("Już ukończone: 1")
+                        expect(panel.locator("#redownload")).not_to_be_checked()
+                        panel.locator("#selectNone").click()
+                        panel.locator(".video input").nth(2).check()
+                        panel.locator("#redownload").check()
+                        panel.locator("#download").click()
+                        expect(panel.locator("#lastBatch")).to_contain_text("Wybrano: 1 · Dodano: 1 · Pominięto: 0")
+                        expect(panel.locator("#lastBatch")).to_contain_text("Ponowne pobrania: 1")
+                        expect(panel.locator("#redownload")).not_to_be_checked()
+                        expect(panel.locator("#queueCompleted")).to_have_text("1 / 1 gotowe",timeout=60000)
+                        with closing(sqlite3.connect(root/"state"/"TranyVid"/"queue.sqlite3")) as db:
+                            assert db.execute("SELECT COUNT(*) FROM jobs WHERE status='gotowe'").fetchone()[0]==4
+                        assert len(list(b.glob("*.mp4")))==1
+                        print("PASS: persisted batch accounting and opt-in repeat, historical rows preserved, existing identical file reused",flush=True)
                         assert not errors,errors
                         print("BROWSER_ACCEPTANCE_PASS",flush=True)
                     finally:context.close()

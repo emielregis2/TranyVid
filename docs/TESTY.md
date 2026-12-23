@@ -62,3 +62,12 @@ Wynik: 38/38 testów jednostkowych PASS; testy JS widoku kolejki i ETA, discover
 - `browser_smoke.py`: anulowanie potwierdzenia, reset z zachowaniem błędu i plików, trwałość po ponownym otwarciu panelu, dalsze ponowienie i zapominanie błędu.
 
 Wynik: 39/39 testów jednostkowych PASS; testy JS widoku kolejki i ETA, discovery_smoke oraz pełny browser_smoke PASS na neutralnych materiałach lokalnych.
+
+
+## Regresja 0.3.7
+- `test_enqueue_batch.py`: 13 wybranych, 7 ukończonych w historii, 6 faktycznie dodanych; jawne ponowne pobranie z zachowaniem historii, przyczyny pominięcia i brak duplikacji otwartych zadań.
+- `test_queue_counter.py`: migracja starszego schematu i zachowanie wszystkich danych; reset, trwałość i deduplikacja.
+- `browser_smoke.py`: widoczne podsumowanie ostatniego zlecenia, trwałość przy przeładowaniu, pominięcie ukończonego zadania, jawne ponowne pobranie, zachowanie historii i istniejącego identycznego MP4.
+
+Wynik: 40/40 testów jednostkowych PASS; testy JS widoku kolejki i ETA, discovery_smoke oraz pełny browser_smoke PASS na neutralnych materiałach lokalnych.
+- Uproszczony wybór: `discovery_smoke.py` sprawdza widoczność i zaznaczenie wszystkich 25 wykrytych materiałów, pomijanie 14 wariantów jakości i zachowanie odznaczeń przy ponownym skanie. Test Chrome wykonuje pobrania bez powtarzanego oświadczenia.

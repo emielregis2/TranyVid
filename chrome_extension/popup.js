@@ -1,10 +1,7 @@
 "use strict";
 const $=id=>document.getElementById(id);
 let token="", online=false, candidates=[], cfg=null, sourceTab=null, scanSequence=0, analyzing=false;
-const DEFAULT_RELATED_LIMIT=12;
-let expandedExtras=false;
-const visibleCandidates=()=>candidates.filter(v=>!v.overflow||expandedExtras);
-const selectedCandidates=()=>visibleCandidates().filter(v=>v.checked);
+const selectedCandidates=()=>candidates.filter(v=>v.checked);
 let folderDirty=false,speedDirty=false,folderSaving=false,speedSaving=false,refreshing=false,connecting=false,enqueueing=false,settingsGeneration=0;
 let pickerOperation="",recentSignature="",folderError="";
 const initialTab=Number(new URL(location.href).searchParams.get("sourceTab"))||null;
@@ -17,7 +14,7 @@ async function api(path,body){
   const data=await res.json();if(!res.ok)throw Error(data.error||"Błąd połączenia");return data;
 }
 function setOnline(value){
-  online=value;$("connection").textContent=value?"Połączony":"Offline";$("connection").classList.toggle("online",value);$("connectPanel").hidden=value;syncSelection();updateFolderUI();updateResetUI();
+  online=value;$("connection").textContent=value?"Połączony":"Offline";$("connection").classList.toggle("online",value);$("connectPanel").hidden=value;syncSelection();updateFolderUI();updateResetUI();updateRedownloadUI();
 }
 function updateFolderUI(){
   const picker=cfg?.picker, picking=picker?.state==="open", current=cfg?.folder||"—";
@@ -93,18 +90,13 @@ async function saveSpeed(){
 }
 function syncSelection(){
   const n=selectedCandidates().length;
-  $("selectedCount").textContent=n+" / "+visibleCandidates().length;
-  $("download").disabled=!online||!n||!$("authorized").checked||enqueueing||folderSaving||cfg?.picker?.state==="open";
+  $("selectedCount").textContent=n+" / "+candidates.length;
+  $("download").disabled=!online||!n||enqueueing||folderSaving||cfg?.picker?.state==="open";
   $("inspect").disabled=!online||!n||analyzing;
 }
 function renderCandidates(){
   const list=$("videos");list.replaceChildren();
-  const extras=candidates.filter(v=>v.overflow).length;
-  const more=$("showMore");
-  more.hidden=!extras;
-  more.textContent=expandedExtras?"Pokaż mniej":"Pokaż więcej (+"+extras+")";
-  more.setAttribute("aria-expanded",String(expandedExtras));
-  visibleCandidates().forEach(v=>{
+  candidates.forEach(v=>{
     const label=node("label",undefined,"video");
     const cb=node("input");cb.type="checkbox";cb.checked=v.checked;
     cb.addEventListener("change",()=>{v.checked=cb.checked;syncSelection();});
@@ -136,21 +128,14 @@ async function scan(){
     const old=new Map(candidates.map(v=>[v.urls[0],v]));
     const result=res.result||{items:[],skippedVariants:0};
     const items=Array.isArray(result)?result:result.items||[];
-    expandedExtras=false;
-    let defaultRelated=0;
     candidates=items.map(v=>{
       const prev=old.get(v.urls[0]);
-      const overflow=!v.main&&(v.visible===false||defaultRelated>=DEFAULT_RELATED_LIMIT);
-      if(!v.main&&!overflow)defaultRelated++;
-      return {...v,overflow,checked:!overflow&&(prev&&!prev.overflow?prev.checked:true),
-        quality:prev?.quality,error:prev?.error};
+      return {...v,checked:prev?prev.checked:true,quality:prev?.quality,error:prev?.error};
     });
     scanSequence++;renderCandidates();
     const related=candidates.filter(v=>!v.main).length;
-    const extras=candidates.filter(v=>v.overflow).length;
     const skipped=Number(result.skippedVariants||0);
     $("scanStatus").textContent="Wykryto: "+(candidates.length-related)+" głównych, "+related+" powiązanych."+
-      (extras?" Domyślna lista: "+(candidates.length-extras)+". Dodatkowe: "+extras+".":"")+
       (skipped?" Pominięto "+skipped+" linków do wariantów jakości.":"");
   }catch(e){$("scanStatus").textContent="Nie można analizować tej karty. Dodaj adres ręcznie.";}
   finally{$("scan").disabled=false;}
@@ -169,8 +154,32 @@ function localTime(epoch){
   return d.toDateString()===now.toDateString()?clock:d.toLocaleDateString("pl-PL")+" "+clock;
 }
 const queueMetricsState=newQueueMetricsState();
+function batchText(b){
+  const summary="Wybrano: "+b.selected+" · Dodano: "+b.added+" · Pominięto: "+b.skipped;
+  const reasons=[];
+  if(b.skipped_completed)reasons.push("Już ukończone: "+b.skipped_completed);
+  if(b.skipped_queued)reasons.push("Już w kolejce: "+b.skipped_queued);
+  if(b.skipped_failed)reasons.push("Błędy/anulowane: "+b.skipped_failed);
+  if(b.skipped_invalid)reasons.push("Nieprawidłowe: "+b.skipped_invalid);
+  if(b.redownloaded)reasons.push("Ponowne pobrania: "+b.redownloaded);
+  return [summary,reasons.join(" · ")];
+}
+function renderBatch(b){
+  const box=$("lastBatch");
+  box.hidden=!b||!Number.isInteger(b.selected);
+  box.replaceChildren();
+  if(box.hidden)return;
+  const [summary,details]=batchText(b);
+  box.append(node("small","Ostatnie zlecenie · "+localTime(b.at),"muted"),node("strong",summary));
+  if(details)box.append(node("small",details));
+}
+function updateRedownloadUI(){
+  const cb=$("redownload");
+  cb.disabled=!online||!lastSummary?.redownload_supported;
+  if(cb.disabled)cb.checked=false;
+}
 function renderSummary(s){
-  lastSummary=s;updateResetUI();
+  lastSummary=s;updateResetUI();updateRedownloadUI();renderBatch(s.last_enqueue);
   const active=s.active+s.waiting,deferred=s.deferred;
   let title="Kolejka pusta";
   if(s.total){
@@ -311,17 +320,11 @@ $("inspect").onclick=async()=>{
   try{await Promise.all(Array.from({length:Math.min(3,targets.length)},worker));}
   finally{analyzing=false;syncSelection();}
 };
-$("selectAll").onclick=()=>{visibleCandidates().forEach(v=>v.checked=true);renderCandidates();};
+$("selectAll").onclick=()=>{candidates.forEach(v=>v.checked=true);renderCandidates();};
 $("selectNone").onclick=()=>{candidates.forEach(v=>v.checked=false);renderCandidates();};
-$("showMore").onclick=()=>{
-  expandedExtras=!expandedExtras;
-  if(!expandedExtras)candidates.filter(v=>v.overflow).forEach(v=>v.checked=false);
-  renderCandidates();
-};
-$("authorized").onchange=syncSelection;
 $("add").onclick=()=>{const url=$("manual").value.trim();if(!valid(url))return msg("Nieprawidłowy adres HTTP(S).",true);if(candidates.some(v=>v.urls.includes(url)))return msg("Adres jest już na liście.");if(candidates.length>=50)return msg("Limit 50 filmów.",true);candidates.push({urls:[url],title:"",main:false,checked:true});$("manual").value="";renderCandidates();};
 $("download").onclick=async()=>{
-  if(!online||!$("authorized").checked||enqueueing)return;
+  if(!online||enqueueing)return;
   enqueueing=true;syncSelection();
   try{
     if(folderDirty&&!await saveFolder())return;
@@ -330,8 +333,13 @@ $("download").onclick=async()=>{
     renderSettings(fresh);
     if(fresh.folder!==displayed){msg("Aktywny katalog został zmieniony. Sprawdź ścieżkę i ponownie kliknij Dodaj do kolejki.",true);return;}
     if(fresh.picker?.state==="open"){msg("Najpierw zakończ wybór katalogu.",true);return;}
-    const data=await api("/enqueue",{expected_folder:fresh.folder,items:selectedCandidates().map(({title,urls})=>({title,urls}))});
-    msg("Dodano: "+data.added+", pominięto: "+data.skipped+" · "+data.folder);await refreshJobs();
+    const items=selectedCandidates().map(({title,urls})=>({title,urls}));
+    const data=await api("/enqueue",{expected_folder:fresh.folder,items,redownload:$("redownload").checked});
+    $("redownload").checked=false;
+    queueGeneration++;
+    renderBatch(data);
+    msg("Dodano: "+data.added+", pominięto: "+data.skipped+" · "+data.folder);
+    await refreshJobs();
   }catch(e){msg(e.message,true);await refreshSettings();}
   finally{enqueueing=false;syncSelection();}
 };

@@ -59,14 +59,20 @@ def host_for(urls):
     if not ranked:return ""
     return (urlsplit(ranked[0]).hostname or "").lower().removeprefix("www.")
 
+def create_jobs_table(db, name):
+    if name not in ("jobs","jobs_v037"):
+        raise ValueError("Invalid table name")
+    db.execute(f"""CREATE TABLE IF NOT EXISTS {name} (
+        id TEXT PRIMARY KEY, title TEXT NOT NULL, urls TEXT NOT NULL,
+        folder TEXT NOT NULL, segments INTEGER NOT NULL,
+        status TEXT NOT NULL, progress REAL NOT NULL DEFAULT 0,
+        detail TEXT NOT NULL DEFAULT '', result TEXT, created REAL NOT NULL)""")
+
 def init():
     with connect() as db:
-        db.execute("""CREATE TABLE IF NOT EXISTS jobs (
-            id TEXT PRIMARY KEY, title TEXT NOT NULL, urls TEXT NOT NULL,
-            folder TEXT NOT NULL, segments INTEGER NOT NULL,
-            status TEXT NOT NULL, progress REAL NOT NULL DEFAULT 0,
-            detail TEXT NOT NULL DEFAULT '', result TEXT, created REAL NOT NULL,
-            UNIQUE(urls,folder))""")
+        # Keep schema migration atomic, including the legacy table rebuild.
+        db.execute("BEGIN IMMEDIATE")
+        create_jobs_table(db,"jobs")
         db.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
         # Non-destructive SQLite migration; old completed jobs have no invented finish time.
         columns={r["name"] for r in db.execute("PRAGMA table_info(jobs)")}
@@ -79,6 +85,25 @@ def init():
                    "counter_hidden":"INTEGER NOT NULL DEFAULT 0"}
         for col,definition in additions.items():
             if col not in columns:db.execute(f"ALTER TABLE jobs ADD COLUMN {col} {definition}")
+        # Earlier versions allowed only one record per URL set and folder, even after success.
+        # Preserve every record and its ID, but allow a new explicit attempt after success.
+        legacy=any(r["origin"]=="u" for r in db.execute("PRAGMA index_list(jobs)"))
+        if legacy:
+            fields=[r["name"] for r in db.execute("PRAGMA table_info(jobs)")]
+            expected={"id","title","urls","folder","segments","status","progress","detail","result","created",*additions}
+            if set(fields)!=expected:
+                raise RuntimeError("Nieznany schemat kolejki; migracja przerwana")
+            create_jobs_table(db,"jobs_v037")
+            for col,definition in additions.items():
+                db.execute(f"ALTER TABLE jobs_v037 ADD COLUMN {col} {definition}")
+            cols=",".join('"'+col+'"' for col in fields)
+            db.execute(f"INSERT INTO jobs_v037 ({cols}) SELECT {cols} FROM jobs")
+            if db.execute("SELECT COUNT(*) FROM jobs_v037").fetchone()[0]!=db.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]:
+                raise RuntimeError("Niepełna migracja kolejki")
+            db.execute("DROP TABLE jobs")
+            db.execute("ALTER TABLE jobs_v037 RENAME TO jobs")
+        db.execute("CREATE UNIQUE INDEX IF NOT EXISTS jobs_open_key ON jobs(urls,folder) WHERE status!='gotowe'")
+        db.execute("CREATE INDEX IF NOT EXISTS jobs_lookup_key ON jobs(urls,folder)")
         db.execute("""CREATE TABLE IF NOT EXISTS host_limits(
             host TEXT PRIMARY KEY,cooldown_until REAL NOT NULL,segment_limit INTEGER NOT NULL,
             successes INTEGER NOT NULL DEFAULT 0,updated REAL NOT NULL)""")
@@ -176,6 +201,8 @@ def list_jobs(include_completed=True):
 
 def queue_summary():
     with connect() as db:
+        db.execute("BEGIN")
+        last=db.execute("SELECT value FROM settings WHERE key='last_enqueue'").fetchone()
         rows={r["status"]:dict(r) for r in db.execute("""SELECT status,COUNT(*) n,
             MAX(finished_at) latest,SUM(finished_at IS NULL) unknown
             FROM jobs WHERE status!='gotowe' OR counter_hidden=0 GROUP BY status""")}
@@ -186,19 +213,24 @@ def queue_summary():
                 "waiting":counts.get("oczekuje",0),"deferred":counts.get("odroczono",0),
                 "errors":counts.get("błąd",0),"canceled":counts.get("anulowano",0),
                 "last_completed":done.get("latest"),"unknown_completed":done.get("unknown",0),
-                "counter_reset_supported":True}
+                "counter_reset_supported":True,"redownload_supported":True,
+                "last_enqueue":json.loads(last[0]) if last else None}
 
 def reset_queue_counter():
     # Keep successful rows (including deduplication keys) and files; only exclude
     # already committed successes from subsequent statistics.
     with LOCK, connect() as db:
         db.execute("UPDATE jobs SET counter_hidden=1 WHERE status='gotowe' AND counter_hidden=0")
+        db.execute("DELETE FROM settings WHERE key='last_enqueue'")
     return queue_summary()
 
-def enqueue(items, expected_folder=None):
+def enqueue(items, expected_folder=None, redownload=False):
     if not isinstance(items,list) or not 1 <= len(items) <= 50:
         raise ValueError("Wybierz od 1 do 50 filmów")
-    added = 0
+    if not isinstance(redownload,bool):
+        raise ValueError("Nieprawidłowa opcja ponownego pobrania")
+    batch={"selected":len(items),"added":0,"redownloaded":0,"skipped_completed":0,
+           "skipped_queued":0,"skipped_failed":0,"skipped_invalid":0}
     with LOCK, connect() as db:
         cfg=settings()
         folder=normalize_folder(cfg["folder"])
@@ -208,23 +240,35 @@ def enqueue(items, expected_folder=None):
             raise ValueError("Zakończ wybór katalogu przed dodaniem filmów.")
         Path(folder).mkdir(parents=True,exist_ok=True)
         for item in items:
-            if not isinstance(item,dict):
+            if not isinstance(item,dict) or not isinstance(item.get("urls"),list):
+                batch["skipped_invalid"]+=1
                 continue
-            urls = item.get("urls", [])
-            if not isinstance(urls,list):
-                continue
-            urls = list(dict.fromkeys(u for u in urls[:12] if isinstance(u,str) and len(u)<8192 and valid_url(u)))
+            urls=list(dict.fromkeys(u for u in item["urls"][:12] if isinstance(u,str) and len(u)<8192 and valid_url(u)))
             if not urls:
+                batch["skipped_invalid"]+=1
                 continue
-            # Sort aliases for stable deduplication regardless of discovery order.
-            urls = sorted(urls)
-            key = json.dumps(urls)
-            title = str(item.get("title",""))[:300]
-            cur = db.execute("""INSERT OR IGNORE INTO jobs(id,title,urls,folder,segments,status,created,host)
+            # The same URL set and destination must not have concurrent unfinished attempts.
+            urls=sorted(urls)
+            key=json.dumps(urls)
+            existing=db.execute("""SELECT status FROM jobs WHERE urls=? AND folder=?
+                ORDER BY CASE WHEN status='gotowe' THEN 1 ELSE 0 END LIMIT 1""",(key,folder)).fetchone()
+            status=existing["status"] if existing else None
+            if status and status!="gotowe":
+                reason="skipped_failed" if status in ("błąd","anulowano") else "skipped_queued"
+                batch[reason]+=1
+                continue
+            if status=="gotowe" and not redownload:
+                batch["skipped_completed"]+=1
+                continue
+            title=str(item.get("title",""))[:300]
+            db.execute("""INSERT INTO jobs(id,title,urls,folder,segments,status,created,host)
                 VALUES (?,?,?,?,?,'oczekuje',?,?)""",
                 (uuid.uuid4().hex,title,key,folder,cfg["segments"],time.time(),host_for(urls)))
-            added += cur.rowcount
-    return {"added":added,"skipped":len(items)-added,"folder":folder}
+            batch["added"]+=1
+            if status=="gotowe":batch["redownloaded"]+=1
+        batch.update(skipped=len(items)-batch["added"],at=time.time())
+        db.execute("INSERT OR REPLACE INTO settings VALUES ('last_enqueue',?)",(json.dumps(batch),))
+    return dict(batch,folder=folder)
 
 def job_status(jid):
     with connect() as db:
@@ -486,7 +530,7 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path=="/pick-folder":
                 data=pick_folder()
             elif self.path=="/enqueue":
-                data=enqueue(payload.get("items"),payload.get("expected_folder"))
+                data=enqueue(payload.get("items"),payload.get("expected_folder"),payload.get("redownload",False))
             elif self.path=="/job":
                 data=change_job(payload.get("id"),payload.get("action"))
             elif self.path=="/reset-counter":

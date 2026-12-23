@@ -1,5 +1,11 @@
 # Historia zmian
 
+## 0.3.7 — rozliczenie zlecenia, pełna lista i jawne ponowne pobranie
+- Podsumowanie ostatniego zlecenia pokazuje liczbę wybranych, dodanych i pominiętych pozycji, z podziałem przyczyn. Zachowuje się po zamknięciu panelu, a reset licznika usuwa podsumowanie ostatniego zlecenia.
+- Opcjonalne ponowne pobranie ukończonych zadań tworzy nowy wpis, zachowując historię i licznik wcześniejszych sukcesów. Domyślnie nadal pomijane są ukończone, a niezakończone zadania nie są dublowane.
+- Atomowa migracja SQLite zachowuje wszystkie wpisy i identyfikatory oraz wymusza unikalność zadań nieukończonych.
+- Uproszczony wybór: wszystkie wykryte filmy (do 50) od razu na liście i zaznaczone, bez rozwijania i powtarzanego oświadczenia. Nadal obowiązują uprawnienia do materiałów oraz wykluczenie DRM i odmów dostępu.
+
 ## 0.3.6 — reset licznika pobrań
 - Przycisk „Resetuj licznik” w podsumowaniu kolejki. Po zatwierdzeniu dotychczasowe ukończone pozycje przestają być uwzględniane w statystyce, ale pozostają w bazie i mechanizmie deduplikacji; pliki nie są usuwane.
 - Zadania w toku, oczekujące, odroczone, błędy i anulowane pozostają bez zmian. Kolejne zakończenia są liczone od nowa; reset jest trwały w SQLite.

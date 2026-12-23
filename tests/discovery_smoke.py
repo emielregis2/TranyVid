@@ -1,4 +1,4 @@
-"""Regression: quality controls excluded; 25 detected films, 13 selected by default."""
+"""Regression: quality controls excluded; all 25 detected films selected by default."""
 import base64
 import functools
 import tempfile
@@ -49,55 +49,38 @@ def main():
                     panel=context.new_page()
                     errors=[];panel.on("pageerror",lambda e:errors.append(str(e)))
                     panel.goto(f"chrome-extension://{eid}/popup.html?sourceTab={tid}")
-                    expect(panel.locator(".video")).to_have_count(13,timeout=15000)
-                    expect(panel.locator("#selectedCount")).to_have_text("13 / 13")
+                    expect(panel.locator(".video")).to_have_count(25,timeout=15000)
+                    expect(panel.locator("#selectedCount")).to_have_text("25 / 25")
+                    expect(panel.locator("#scanStatus")).to_contain_text("24 powiązanych")
                     expect(panel.locator("#scanStatus")).to_contain_text("Pominięto 14 linków")
                     expect(panel.locator("#videos")).not_to_contain_text("Download MP4")
                     expect(panel.locator("#videos")).not_to_contain_text("h264")
-                    for i in range(1,13):expect(panel.locator("#videos")).to_contain_text(f"Neutral clip {i}")
-                    expect(panel.locator(".thumbnail")).to_have_count(13)
-                    panel.wait_for_function("() => Array.from(document.querySelectorAll('.thumbnail')).length===13 && Array.from(document.querySelectorAll('.thumbnail')).every(i=>i.complete&&i.naturalWidth>0)",timeout=10000)
-                    expect(panel.locator("#scanStatus")).to_contain_text("24 powiązanych")
-                    expect(panel.locator("#scanStatus")).to_contain_text("Domyślna lista: 13")
-                    expect(panel.locator("#showMore")).to_have_text("Pokaż więcej (+12)")
-                    expect(panel.locator("#videos")).not_to_contain_text("Extra clip")
-                    assert panel.evaluate("selectedCandidates().length")==13
-                    panel.locator("#showMore").click()
-                    expect(panel.locator(".video")).to_have_count(25)
-                    expect(panel.locator("#selectedCount")).to_have_text("13 / 25")
-                    expect(panel.locator(".video input").nth(13)).not_to_be_checked()
+                    for i in range(1,13):
+                        expect(panel.locator("#videos")).to_contain_text(f"Neutral clip {i}")
+                        expect(panel.locator("#videos")).to_contain_text(f"Extra clip {i}")
+                    expect(panel.locator(".thumbnail")).to_have_count(25)
+                    expect(panel.locator("#showMore")).to_have_count(0)
+                    expect(panel.locator("#authorized")).to_have_count(0)
+                    expect(panel.locator(".video").nth(1)).to_contain_text("Neutral clip 1")
                     expect(panel.locator(".video").nth(13)).to_contain_text("Extra clip 1")
-                    panel.locator(".video input").nth(13).check()
-                    expect(panel.locator("#selectedCount")).to_have_text("14 / 25")
-                    assert panel.evaluate("selectedCandidates().length")==14
-                    panel.locator("#showMore").click()
-                    expect(panel.locator("#selectedCount")).to_have_text("13 / 13")
-                    assert panel.evaluate("selectedCandidates().length")==13
-                    panel.locator("#showMore").click()
-                    expect(panel.locator("#selectedCount")).to_have_text("13 / 25")
+                    assert panel.evaluate("selectedCandidates().length")==25
+                    panel.locator(".video input").nth(13).uncheck()
+                    expect(panel.locator("#selectedCount")).to_have_text("24 / 25")
+                    panel.locator("#scan").click()
+                    expect(panel.locator("#scan")).to_be_enabled()
+                    expect(panel.locator("#selectedCount")).to_have_text("24 / 25")
+                    panel.locator("#selectNone").click()
+                    expect(panel.locator("#selectedCount")).to_have_text("0 / 25")
                     panel.locator("#selectAll").click()
                     expect(panel.locator("#selectedCount")).to_have_text("25 / 25")
-                    panel.locator("#showMore").click()
-                    panel.locator("#selectNone").click()
-                    expect(panel.locator("#selectedCount")).to_have_text("0 / 13")
-                    panel.locator("#selectAll").click()
-                    expect(panel.locator("#selectedCount")).to_have_text("13 / 13")
-                    panel.locator("#showMore").click()
-                    expect(panel.locator("#selectedCount")).to_have_text("13 / 25")
-                    panel.locator("#selectAll").click()
-                    panel.locator("#scan").click()
-                    expect(panel.locator("#selectedCount")).to_have_text("13 / 13")
-                    # All 24 related cards rendered: the same default cap applies.
                     source.evaluate("document.getElementById('extraRecommendations').hidden=false")
                     panel.locator("#scan").click()
                     expect(panel.locator("#scan")).to_be_enabled()
-                    expect(panel.locator("#selectedCount")).to_have_text("13 / 13")
-                    expect(panel.locator("#showMore")).to_have_text("Pokaż więcej (+12)")
+                    expect(panel.locator("#selectedCount")).to_have_text("25 / 25")
                     expect(panel.locator(".video").nth(1)).to_contain_text("Extra clip 1")
-                    expect(panel.locator("#videos")).not_to_contain_text("Neutral clip")
-                    assert panel.evaluate("selectedCandidates().length")==13
+                    assert panel.evaluate("selectedCandidates().length")==25
                     assert not errors,errors
-                    print("PASS: 25 unique films detected, 13 default, 12 hidden or overflow optional; quality controls excluded; visible priority, thumbnails, explicit selections, collapse and rescan verified",flush=True)
+                    print("PASS: all 25 unique films shown and selected, 14 quality controls excluded, thumbnails, no expansion or repeated confirmation, rescan selection preserved",flush=True)
                 finally:context.close()
             fixture.shutdown()
 
