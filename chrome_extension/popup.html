@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>TranyVid</title><link rel="stylesheet" href="popup.css"></head>
+<body>
+<header><div class="brand"><div class="mark">↓</div><div><h1>TranyVid</h1><p>Video Manager</p></div></div><div class="topActions"><span id="connection" class="pill">Offline</span><button id="openPanel" class="ghost" title="Otwórz panel w osobnej karcie">↗ Panel</button></div></header>
+<section id="queueOverview" class="queueOverview" aria-label="Podsumowanie kolejki"><div class="heading"><strong id="queueTitle">Kolejka</strong><strong id="queueCompleted">— / —</strong></div><progress id="queueProgress" max="1" value="0" aria-label="Zakończone filmy"></progress><div class="queueStats"><div><b id="queueActive">—</b><span>W toku</span></div><div><b id="queueWaiting">—</b><span>Oczekują</span></div><div><b id="queueDeferred">—</b><span>Odroczone</span></div><div><b id="queueErrors">—</b><span>Błędy</span></div><div><b id="queueCanceled">—</b><span>Anulowane</span></div></div><div id="queueLast" class="muted">Ostatnie zakończenie: —</div></section>
+<main>
+<section id="connectPanel" class="panel">
+  <h2>Połącz z silnikiem lokalnym</h2><p>Uruchom start.bat i skopiuj token z konsoli.</p>
+  <div class="line"><input id="token" type="password" placeholder="Token połączenia" autocomplete="off"><button id="connect">Połącz</button></div>
+</section>
+<section class="panel">
+  <div class="heading"><h2>Aktywny katalog</h2><span class="muted">Dla nowych pobrań</span></div>
+  <div class="line"><input id="folder" placeholder="D:\Video" aria-label="Katalog docelowy"><button id="saveFolder" class="secondary">Zapisz</button><button id="pickFolder" class="secondary" title="Wybierz katalog w Windows">Wybierz…</button></div>
+  <div class="folderFeedback"><div id="folderStatus" class="folderStatus" role="status">Odczyt katalogu…</div><div id="savedFolder" class="savedFolder">—</div></div>
+  <select id="recent" aria-label="Ostatnie katalogi"><option value="">Ostatnie katalogi…</option></select>
+  <div class="format"><span>≤ 1440p</span><span>MP4</span><span>TS → MP4</span></div>
+  <details><summary>Wydajność</summary><div class="line">
+    <label>Segmenty<select id="segments"><option>1</option><option>4</option><option selected>8</option><option>16</option></select></label>
+    <label>Równoległe filmy<select id="parallel"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
+    <button id="saveSpeed" class="secondary">Zapisz</button>
+  </div></details>
+</section>
+<section class="panel">
+  <div class="heading"><h2>Materiały na stronie</h2><button id="scan" class="secondary small">Skanuj</button></div>
+  <div id="scanStatus" class="muted">Wykryj film główny i powiązane odnośniki.</div><div class="line"><label class="authorized"><input type="checkbox" id="showThumbnails"> Miniatury</label><button id="inspect" class="ghost" disabled>Sprawdź jakość wybranych</button></div>
+  <div class="line selectLine"><button id="selectAll" class="ghost">Zaznacz wszystkie</button><button id="selectNone" class="ghost">Odznacz</button><span id="selectedCount"></span></div>
+  <div id="videos" class="videoList"></div>
+  <div class="line"><input type="url" id="manual" placeholder="Dodaj adres filmu"><button id="add" class="secondary">Dodaj</button></div>
+  <label class="authorized"><input type="checkbox" id="authorized"> Mam uprawnienia do pobrania wybranych materiałów</label>
+  <button id="download" class="primary" disabled>Dodaj do kolejki</button>
+</section>
+<section class="panel">
+  <div class="heading"><h2>Kolejka</h2><button id="refresh" class="ghost">Odśwież</button></div>
+  <select id="jobFilter" aria-label="Filtr kolejki"><option value="all">Niezakończone i błędy</option><option value="active">W toku / oczekujące / odroczone</option><option value="error">Błędy i anulowane</option></select><div id="jobs" class="jobList"><p class="muted">Brak danych.</p></div>
+</section>
+<div id="message" role="status" aria-live="polite"></div>
+</main><script src="discover.js"></script><script src="popup.js"></script>
+</body></html>

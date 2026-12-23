@@ -1,0 +1,24 @@
+// UI logic regression without interrupting the live backend.
+const fs=require("node:fs"),vm=require("node:vm"),assert=require("node:assert/strict"),path=require("node:path");
+const js=fs.readFileSync(path.join(__dirname,"../chrome_extension/popup.js"),"utf8");
+const html=fs.readFileSync(path.join(__dirname,"../chrome_extension/popup.html"),"utf8");
+assert(!html.includes('value="done"'));
+const elements={jobs:{children:[],scrollTop:0,replaceChildren(){this.children=[]},append(...x){this.children.push(...x)}},jobFilter:{value:"all"}};
+const fake=(tag,textContent,cls)=>({tag,textContent,cls,children:[],classList:{add(x){}},append(...x){this.children.push(...x)}});
+const ctx={displayedJobs:[],node:fake,$:id=>elements[id],localTime:()=>"14:03"};
+vm.createContext(ctx);
+vm.runInContext(js.slice(js.indexOf("const jobActionsBusy"),js.indexOf("async function refreshJobs()")),ctx);
+ctx.displayedJobs=["pobieranie","oczekuje","odroczono","gotowe","błąd","anulowano"].map((status,i)=>({status,title:"job"+i,folder:"test",progress:0}));
+ctx.renderJobs();
+assert.equal(elements.jobs.children.filter(x=>x.cls==="job").length,4);
+assert(!JSON.stringify(elements.jobs.children).includes("job3"));
+assert(!JSON.stringify(elements.jobs.children).includes("job5"));
+assert(JSON.stringify(elements.jobs.children).includes("Zapomnij"));
+assert(JSON.stringify(elements.jobs.children).includes("Ponów od początku"));
+elements.jobFilter.value="error";ctx.renderJobs();
+assert.equal(elements.jobs.children.filter(x=>x.cls==="job").length,2);
+assert(!JSON.stringify(elements.jobs.children).includes("job3"));
+elements.jobFilter.value="all";ctx.displayedJobs=[{status:"gotowe",title:"finished"}];ctx.renderJobs();
+assert.equal(elements.jobs.children.length,1);
+assert.equal(elements.jobs.children[0].textContent,"Nie ma zadań do wykonania.");
+console.log("PASS: completed jobs disappear, actionable errors remain, cancelled filter, empty state");

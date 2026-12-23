@@ -1,0 +1,44 @@
+# Historia zmian
+
+## 0.3.1 — aktywna kolejka, jakość i tryb tła
+- Gotowe zadania pozostają w liczniku i historii bazy, ale znikają z listy roboczej.
+- Błędy są wyróżnione i można je ponowić od początku lub usunąć opcją „Zapomnij”.
+- Rejestrowanie wybranej, dostępnych i zweryfikowanej rozdzielczości; ścisła kontrola FFprobe przed publikacją MP4.
+- Silnik Windows działa jako pojedynczy proces w tle; przełączenie z konsoli po zakończeniu bieżących zadań.
+- 23 testy jednostkowe oraz testy integracyjne, aria2 i Chrome: PASS.
+
+## 0.3.0 — monitoring kolejki i transferu
+- Zbiorcze liczniki, daty zakończenia, rzeczywiste bajty i prędkość.
+- Wykrywanie braku postępu, ograniczone ponowienia, odroczenie zadań i ostrożne ograniczanie obciążenia hosta.
+- Migracja lokalnej bazy z zachowaniem historii; brak wymyślonych czasów ukończenia starych zadań.
+
+## 0.2.0
+- Opcjonalne miniatury, metadane czasu i jakości ze strony oraz sprawdzanie wariantów jakości przez lokalne API przed pobieraniem.
+- Rozszerzony panel w osobnej karcie i zachowanie zaznaczeń przy ponownym skanowaniu.
+- Ulepszona heurystyka listy filmów i obsługa lokalnego hosta zgodna z MV3.
+- Pełny test w izolowanym Chromium: wykrywanie, selekcja, zbiorcze pobieranie, konwersja, zmiana aktywnego katalogu.
+
+## 0.1.0 MVP
+- Rozszerzenie MV3 z listą kandydatów, wyborem katalogu i kolejką.
+- Silnik Python, SQLite, yt-dlp, FFmpeg/FFprobe i opcjonalne aria2.
+- Testy jednostkowe wyboru jakości i walidacji URL.
+## 0.2.1 — trwały katalog i połączenie
+- Oddzielny zapis katalogu i wydajności; atomowa zmiana ustawień.
+- Normalizacja ścieżek Windows, tworzenie katalogu przy zapisaniu i historia ostatnich lokalizacji.
+- Automatyczna synchronizacja ze zmianami dokonanymi przez natywne okno wyboru; widoczna zapisana ścieżka.
+- Zlecenia zawierają oczekiwany katalog, by odrzucić nieaktualne ustawienie.
+- Automatyczne ponowne połączenie przy użyciu lokalnie zapamiętanego tokenu.
+- Regresja folder_smoke i test Chromium: PASS.
+
+## 0.2.2 — kolizje nazw i miniatury
+- Czytelna nazwa tytuł.mp4 zamiast sufiksu technicznego; numerowanie _1, _2, … tylko przy kolizji.
+- Publikacja pliku bez nadpisywania, również przy wielu transferach równoległych.
+- Miniatury domyślnie widoczne, obsługa lazy-load i neutralne miejsce zastępcze, możliwość ukrycia.
+- Testy jednostkowe 11/11; collision_smoke oraz browser_smoke PASS.
+
+## 0.2.3 — rozpoznawanie rekomendacji
+- Linki opisane jako warianty formatu, rozdzielczości, kodeka i pobrania nie stanowią osobnych filmów.
+- Grupowanie linków o tym samym adresie i łączenie tytułu z miniaturą z sąsiedniego elementu karty.
+- Obsługa lazy-load, miniatur w tle CSS i podglądów umieszczonych poza linkiem.
+- Skan pokazuje liczbę filmów głównych, powiązanych i pominiętych wariantów.
+- Test discovery_smoke.py PASS: 1 główny + 12 powiązanych, 14 wariantów pominiętych, 13 miniaturek.

@@ -1,0 +1,43 @@
+# TranyVid — Video Manager
+
+**Wersja 0.3.1** · Windows 11 / Chrome / Python 3.12
+
+Uniwersalny, lokalny menedżer materiałów wideo: rozszerzenie Chrome MV3 oraz niezależny silnik Python. Przeznaczony do zapisu materiałów, do których użytkownik ma uprawnienia. Nie obchodzi DRM ani kontroli dostępu.
+
+## Funkcje
+
+- Wykrywanie filmu głównego i powiązanych materiałów na stronie; miniatury, selekcja oraz podgląd rozpoznanej jakości.
+- Najwyższa rozpoznana rozdzielczość do 1440p; przy równej rozdzielczości preferowany MP4. Pozostałe obsługiwane kontenery są zamieniane na MP4 przy pomocy FFmpeg. FFprobe potwierdza rozdzielczość, kontener i poprawność wyniku.
+- Aktywny katalog docelowy dla nowych zadań, historia katalogów i natywne okno wyboru. Nazwy plików nie są nadpisywane: przy kolizji stosowane są sufiksy _1, _2 itd.
+- Równoległe pobieranie (domyślnie 8 segmentów, 3 filmy jednocześnie), z opcjonalnym aria2 i natywnymi fragmentami HLS/DASH.
+- Monitorowanie rzeczywistego postępu; po 90 s bez przyrostu danych transfer jest odraczany. Maksymalnie trzy automatyczne ponowienia z przerwami 60/180/300 s, zmniejszaniem liczby segmentów i ograniczaniem obciążenia hosta.
+- Zbiorcze liczniki, czasy ukończenia i aktywna kolejka bez ukończonych pozycji. Błędy można ponowić od początku lub usunąć („Zapomnij”).
+- Silnik działa w tle bez otwartego okna PowerShella; zamknięcie popupu nie przerywa pobrań.
+
+## Instalacja i uruchomienie
+
+1. Zainstaluj Python 3.12 z launcherem `py.exe`, Chrome oraz FFmpeg i FFprobe dostępne w PATH. Opcjonalnie zainstaluj aria2 (np. `winget install aria2.aria2`).
+2. Uruchom `install.bat`, który tworzy lokalne środowisko `.venv` i instaluje zależności.
+3. Uruchom `start.bat` lub bezpośrednio `start_background.vbs`. Silnik uruchomi się w tle. `start_console.bat` służy wyłącznie do diagnostyki, gdy silnik nie działa.
+4. W Chrome otwórz `chrome://extensions/`, włącz tryb programisty, wybierz „Załaduj rozpakowane” i wskaż folder `chrome_extension`.
+5. Przy pierwszym połączeniu użyj tokenu wygenerowanego lokalnie w `%LOCALAPPDATA%\TranyVid\token.txt`. W PowerShellu można odczytać go poleceniem `Get-Content "$env:LOCALAPPDATA\TranyVid\token.txt"`. Traktuj token jak poufne hasło. Rozszerzenie zachowuje go lokalnie.
+6. Wybierz aktywny katalog, wskaż dozwolone materiały i dodaj je do kolejki. Silnik i katalog pozostają niezależne od aktualnie otwartej karty.
+7. Po aktualizacji kodu odśwież rozszerzenie w `chrome://extensions/`, nie usuwaj go, aby zachować ustawienia.
+
+## Architektura i bezpieczeństwo
+
+- API nasłuchuje wyłącznie na `127.0.0.1:18745`, kontroluje Host, Origin i token.
+- Ustawienia, kolejka SQLite, token i dziennik pracy w tle są w `%LOCALAPPDATA%\TranyVid`.
+- Niedokończone pliki znajdują się w katalogu `.tranyvid` wewnątrz folderu docelowego. Operacja „Zapomnij” usuwa wyłącznie wpis błędu/anulowania i jego robocze fragmenty, nie gotowe pliki.
+- Rozszerzenie nie importuje cookies, nie wymaga uprawnień do wszystkich witryn i nie obchodzi DRM.
+- Dane użytkownika, pliki wideo, tokeny, kopie zapasowe i prywatne raporty testów nie są częścią repozytorium.
+
+Więcej: [architektura](docs/ARCHITEKTURA.md), [wyniki i instrukcje testów](docs/TESTY.md), [historia zmian](CHANGELOG.md).
+
+## Ograniczenia
+
+Wykrywanie rekomendacji jest heurystyczne, nie rekurencyjne; dynamiczne strony, strumienie wymagające sesji, DRM i ograniczenia po stronie serwera mogą nie być obsługiwane. Skuteczność segmentacji i wznawiania zależy od protokołu, serwera i poprawności zapisanych fragmentów. Nieznana jakość, której nie udało się potwierdzić, nie jest pobierana. Źródła bez dostępnego audio mogą dać niemy plik. Silnik uruchamia się ręcznie, nie przy każdym logowaniu do Windows.
+
+## Testy
+
+`test.bat` uruchamia testy jednostkowe. Testy integracyjne i przeglądarkowe są opisane w [docs/TESTY.md](docs/TESTY.md). Wykorzystują neutralne, syntetyczne materiały lokalne; nie potrzebują konta na zewnętrznej stronie.

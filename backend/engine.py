@@ -1,0 +1,272 @@
+"""Media extraction, transfer, container conversion and verification."""
+import errno
+import itertools
+import os
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+from urllib.parse import urlsplit
+from quality import choose_format, selector, MAX_HEIGHT, source_mp4, number
+from transfer_policy import RetryableTransfer, retryable_error
+
+CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+def valid_url(url):
+    try:
+        p = urlsplit(url)
+        return p.scheme in ("http", "https") and bool(p.hostname) and not p.username and not p.password
+    except (ValueError, TypeError):
+        return False
+
+def run(args, timeout=None):
+    return subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          text=True, encoding="utf-8", errors="replace", timeout=timeout,
+                          creationflags=CREATE_NO_WINDOW, check=True).stdout
+
+def probe(path):
+    raw = run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+               "stream=height,codec_name:format=duration,format_name", "-of", "json", str(path)], 45)
+    data = json.loads(raw)
+    if not data.get("streams"):
+        raise ValueError("Brak strumienia obrazu")
+    height = int(data["streams"][0].get("height", 0))
+    if height < 1:
+        raise ValueError("Nieznana rozdzielczość")
+    return height, data.get("format", {})
+
+def safe_title(title):
+    title = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", title or "video").strip(" .")
+    title=re.sub(r"\.(?:mp4|ts|webm|mov|mkv|flv)$","",title,flags=re.I)
+    title=(title or "video")[:110].rstrip(" .") or "video"
+    # Windows device names (even with a file extension) are not valid filenames.
+    stem=title.split(".")[0].strip().upper()
+    if re.fullmatch(r"(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³])",stem):
+        title="_"+title
+    return title
+
+def publish_unique(result, directory, title):
+    """Publish a verified file without ever replacing an existing filesystem entry."""
+    result=Path(result)
+    directory=Path(directory)
+    base=safe_title(title)
+    for n in itertools.count():
+        candidate=directory / (base + (f"_{n}" if n else "") + ".mp4")
+        try:
+            if os.name=="nt":
+                # Windows rename is atomic within this volume and fails if target exists.
+                os.rename(result,candidate)
+            else:
+                # POSIX rename can overwrite; use atomic exclusive hard-link instead.
+                try:
+                    os.link(result,candidate)
+                except OSError as exc:
+                    if exc.errno not in (errno.EPERM,errno.EOPNOTSUPP,errno.ENOSYS,errno.EXDEV,errno.EMLINK):
+                        raise
+                    # Filesystems without hard links: exclusive creation, never overwrite.
+                    created=False
+                    try:
+                        with candidate.open("xb") as dst:
+                            created=True
+                            with result.open("rb") as src:
+                                shutil.copyfileobj(src,dst,1024*1024)
+                    except Exception:
+                        if created:
+                            candidate.unlink(missing_ok=True)
+                        raise
+        except FileExistsError:
+            continue
+        except PermissionError:
+            if os.path.lexists(candidate):
+                continue
+            raise
+        if os.name!="nt":
+            # Publication succeeded; never retry allocation due to a cleanup error.
+            try:
+                result.unlink()
+            except OSError:
+                pass
+        return candidate
+
+class QuietLogger:
+    def debug(self, msg): pass
+    def warning(self, msg): pass
+    def error(self, msg): pass
+
+def common_opts():
+    return {"quiet": True, "no_warnings": True, "logger": QuietLogger(),
+            "noplaylist": True, "socket_timeout": 25, "retries": 4,
+            "fragment_retries": 4, "skip_unavailable_fragments": False,
+            "continuedl": True, "allow_unplayable_formats": False}
+
+def resolve(urls, segments=8):
+    import yt_dlp
+    found = []
+    errors = 0
+    transient=False
+    for url in urls:
+        if not valid_url(url):
+            continue
+        try:
+            with yt_dlp.YoutubeDL(common_opts()) as ydl:
+                info = ydl.extract_info(url, download=False)
+            if not info or info.get("_type") in ("playlist", "multi_video") or info.get("is_live"):
+                continue
+            formats = info.get("formats") or [info]
+            # Probe unknown dimensions only for direct HTTP media, never for DRM.
+            for f in formats:
+                if not f.get("height") and not f.get("has_drm") and f.get("protocol") in ("http", "https") and valid_url(f.get("url")):
+                    if f.get("vcodec") != "none" and f.get("ext") in ("mp4", "ts", "webm", "mov", "mkv"):
+                        try:
+                            height, _ = probe(f["url"])
+                            f["height"] = height
+                            if not f.get("vcodec"):
+                                f["vcodec"] = "unknown"
+                        except Exception:
+                            pass
+            chosen = choose_format(formats)
+            if chosen:
+                found.append((chosen[2], url, info, chosen))
+        except Exception as exc:
+            errors += 1
+            transient=transient or retryable_error(exc)
+    if not found:
+        if transient:
+            raise RetryableTransfer("Tymczasowa niedostępność źródła lub ograniczenie transferu")
+        raise ValueError("Brak dostępnego, niezabezpieczonego wariantu o potwierdzonej jakości do 1440p")
+    _, url, info, chosen = max(found, key=lambda item: item[0])
+    return url, info, chosen
+
+def transfer(job, update, canceled, activity=None, selection=None):
+    import yt_dlp
+    directory = Path(job["folder"])
+    directory.mkdir(parents=True, exist_ok=True)
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        raise RuntimeError("Brak FFmpeg lub FFprobe w PATH")
+    if shutil.disk_usage(directory).free < 100 * 1024**2:
+        raise ValueError("Mniej niż 100 MB wolnego miejsca")
+    work = directory / ".tranyvid" / job["id"]
+    work.mkdir(parents=True, exist_ok=True)
+    update("analiza", 0, "Wybieranie jakości")
+    url, info, choice = resolve(job["urls"])
+    video, audio, _ = choice
+    height = int(video["height"])
+    title = safe_title(job["title"] or info.get("title") or "video")
+
+    def progress(data):
+        if canceled():
+            raise InterruptedError("Anulowano")
+        if data.get("status") == "downloading":
+            total = data.get("total_bytes") or data.get("total_bytes_estimate") or 0
+            percent = min(99, round(100 * data.get("downloaded_bytes", 0) / total, 1)) if total else 0
+            speed = data.get("speed") or 0
+            if activity:activity(data.get("downloaded_bytes") or 0,total,speed)
+            update("pobieranie", percent, f"{height}p | {speed / 1024**2:.1f} MB/s")
+        elif data.get("status") == "finished":
+            update("pobieranie", 99, "Finalizacja transferu")
+
+    def fresh_selector(ctx):
+        nonlocal height
+        formats=ctx.get("formats", [])
+        # Preserve a size verified by FFprobe for the same unlabelled direct format,
+        # even when another lower-resolution format already has a declared size.
+        for f in formats:
+            if f.get("format_id")==video.get("format_id") and not f.get("has_drm") and not number(f.get("height")):
+                f["height"]=int(video["height"])
+                f["vcodec"]=f.get("vcodec") or "unknown"
+        chosen=choose_format(formats)
+        if chosen is None:
+            raise ValueError("Wariant jakości nie jest już dostępny")
+        selected, sound, _=chosen
+        height=int(selected["height"])
+        container="MP4" if source_mp4(selected) else str(selected.get("ext") or "strumień").upper()
+        if str(selected.get("protocol","")).startswith("m3u8"):container="HLS → MP4"
+        elif container!="MP4":container+=" → MP4"
+        possible=sorted({int(number(f.get("height"))) for f in formats if not f.get("has_drm")
+                    and f.get("vcodec") not in (None,"none") and 0<number(f.get("height"))<=MAX_HEIGHT},reverse=True)
+        fingerprint={"id":str(selected.get("format_id")),"height":height,
+                     "ext":selected.get("ext"),"vcodec":selected.get("vcodec"),
+                     "audio":str(sound.get("format_id")) if sound else None,
+                     "protocol":selected.get("protocol")}
+        marker=work/"selection.json"
+        try:previous=json.loads(marker.read_text(encoding="utf-8"))
+        except (OSError,ValueError):previous=None
+        if fingerprint!=previous:
+            # Never reuse fragments belonging to a different or unknown quality.
+            for partial in work.iterdir():
+                if partial.name.startswith("media.") or partial.name=="verified.mp4":
+                    if partial.is_file() or partial.is_symlink():partial.unlink()
+            marker.write_text(json.dumps(fingerprint),encoding="utf-8")
+        if selection:selection(height,container,possible)
+        update("pobieranie",0,f"{height}p | {container}")
+        yield from selector(chosen)
+
+    opts = common_opts()
+    opts.update({"format": fresh_selector,
+                 "outtmpl": str(work / "media.%(ext)s"),
+                 "merge_output_format": "mkv",
+                 "progress_hooks": [progress],
+                 "concurrent_fragment_downloads": job["segments"],
+                 "overwrites": False,
+                 "nopart": False,
+                 "fixup": "detect_or_warn"})
+
+    aria = shutil.which("aria2c")
+    if aria and job["segments"] > 1:
+        opts["external_downloader"] = {"http": aria, "https": aria, "default": "native"}
+        opts["external_downloader_args"] = {"aria2c": [
+            "-x", str(job["segments"]), "-s", str(job["segments"]), "-k", "1M",
+            "--max-tries=4", "--continue=true", "--file-allocation=none", "--summary-interval=1", "--auto-save-interval=5", "--show-console-readout=true"]}
+    if canceled():
+        raise InterruptedError("Anulowano")
+    update("pobieranie", 0, f"{height}p | {'aria2/HLS' if aria else 'native/HLS'}")
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            ydl.download([url])
+    except Exception:
+        if not aria or canceled():
+            raise
+        # Server or external downloader declined the transfer; use native downloader.
+        opts.pop("external_downloader", None)
+        opts.pop("external_downloader_args", None)
+        # Keep aria2-controlled incomplete files intact; native resumes only its own .part.
+        for marker in work.glob("*.aria2"):
+            raise RetryableTransfer("aria2 pozostawił transfer częściowy; wznowienie po przerwie")
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            ydl.download([url])
+    if canceled():
+        raise InterruptedError("Anulowano")
+
+    source = next((p for p in work.iterdir() if p.name.startswith("media.") and
+                   p.suffix.lower() in (".mp4", ".ts", ".webm", ".mkv", ".mov", ".flv") and
+                   not re.search(r"\.f\d+\.", p.name)), None)
+    if not source:
+        raise RuntimeError("Nie odnaleziono kompletnego pliku")
+    sh, _ = probe(source)
+    if sh > MAX_HEIGHT:
+        raise ValueError("Plik przekracza 1440p i nie zostanie opublikowany")
+    if sh != height:
+        raise ValueError(f"Otrzymano {sh}p zamiast wybranego {height}p; plik nie zostanie opublikowany")
+    update("konwersja", 99, "Weryfikacja / MP4")
+    result = work / "verified.mp4"
+    if source.suffix.lower() == ".mp4":
+        result = source
+    else:
+        base = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(source),
+                "-map", "0:v:0", "-map", "0:a:0?"]
+        try:
+            run(base + ["-c", "copy", "-movflags", "+faststart", str(result)])
+        except subprocess.CalledProcessError:
+            update("konwersja", 99, "Remux niemożliwy: kodowanie awaryjne")
+            run(base + ["-c:v", "libx264", "-preset", "fast", "-crf", "18",
+                        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(result)])
+    result_height, metadata = probe(result)
+    if result_height != sh or "mp4" not in metadata.get("format_name", "") or float(metadata.get("duration") or 0) <= 0:
+        raise RuntimeError("Nieudana kontrola MP4; źródło pozostaje zachowane")
+    if canceled():
+        raise InterruptedError("Anulowano")
+    final=publish_unique(result,directory,title)
+    # A cleanup problem must not mark an already published MP4 as failed.
+    shutil.rmtree(work,ignore_errors=True)
+    return str(final)

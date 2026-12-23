@@ -1,0 +1,62 @@
+# Python and local runtime
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+build/
+dist/
+
+# Local data, credentials and logs
+.env
+.env.*
+!.env.example
+token.txt
+*.token
+credentials*.json
+*.pem
+*.key
+*.pfx
+*.log
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+.tranyvid/
+TranyVid/
+playwright-report/
+test-results/
+background.lock
+
+# Downloaded media and temporary files
+*.mp4
+*.ts
+*.mkv
+*.webm
+*.mov
+*.flv
+*.m4a
+*.mp3
+*.m3u8
+*.mpd
+*.part
+*.aria2
+*.tmp
+*.zip
+backups/
+
+# Private local acceptance reports — public summary is docs/TESTY.md
+/TESTY_0.3.0.md
+/TESTY_0.3.1.md
+/docs/TESTY_2026-12-23.md
+/docs/TESTY_CHROME_0.2.md
+
+# Editor and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
