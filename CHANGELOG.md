@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 0.3.4 — widoczność katalogów roboczych i ręczna ścieżka
+- Katalogi .tranyvid i zadania otrzymują atrybuty Hidden i System w Windows; po stanach końcowych sprzątane są robocze pliki oraz pusty katalog nadrzędny, także w cyklicznej kontroli. Aktywne i odroczone fragmenty nie są usuwane.
+- Blokada publikacji w Windows używa nazwanego mutexu zamiast pliku w katalogu docelowym.
+- Wpisanie pełnej nowej ścieżki i zatwierdzenie automatycznie tworzy brakujące katalogi; panel potwierdza ich utworzenie.
+
 ## 0.3.3 — poprawa rozpoznawania jakości i diagnostyki
 - Wideo z rozpoznaną wysokością i kontenerem nie jest odrzucane wyłącznie z powodu niewypełnionego pola kodeka; strumienie jawnie audio-only, DRM i rozdzielczości ponad limit pozostają wykluczone.
 - Rozróżnienie przyczyn błędów ekstraktora, braku wymiarów, DRM, limitu jakości, odpowiedzi HTTP i przejściowych problemów sieciowych; bez ponawiania odmów dostępu w innym downloaderze.

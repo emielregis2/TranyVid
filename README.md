@@ -1,6 +1,6 @@
 # TranyVid — Video Manager
 
-**Wersja 0.3.3** · Windows 11 / Chrome / Python 3.12
+**Wersja 0.3.4** · Windows 11 / Chrome / Python 3.12
 
 Uniwersalny, lokalny menedżer materiałów wideo: rozszerzenie Chrome MV3 oraz niezależny silnik Python. Przeznaczony do zapisu materiałów, do których użytkownik ma uprawnienia. Nie obchodzi DRM ani kontroli dostępu.
 
@@ -21,14 +21,14 @@ Uniwersalny, lokalny menedżer materiałów wideo: rozszerzenie Chrome MV3 oraz 
 3. Uruchom `start.bat` lub bezpośrednio `start_background.vbs`. Silnik uruchomi się w tle. `start_console.bat` służy wyłącznie do diagnostyki, gdy silnik nie działa.
 4. W Chrome otwórz `chrome://extensions/`, włącz tryb programisty, wybierz „Załaduj rozpakowane” i wskaż folder `chrome_extension`.
 5. Przy pierwszym połączeniu użyj tokenu wygenerowanego lokalnie w `%LOCALAPPDATA%\TranyVid\token.txt`. W PowerShellu można odczytać go poleceniem `Get-Content "$env:LOCALAPPDATA\TranyVid\token.txt"`. Traktuj token jak poufne hasło. Rozszerzenie zachowuje go lokalnie.
-6. Wybierz aktywny katalog, wskaż dozwolone materiały i dodaj je do kolejki. Silnik i katalog pozostają niezależne od aktualnie otwartej karty.
+6. Wpisz ręcznie pełną ścieżkę aktywnego katalogu (brakujące katalogi zostaną utworzone przy zapisie), zatwierdź Enterem lub „Zapisz”, wskaż dozwolone materiały i dodaj je do kolejki. Silnik i katalog pozostają niezależne od aktualnie otwartej karty.
 7. Po aktualizacji kodu odśwież rozszerzenie w `chrome://extensions/`, nie usuwaj go, aby zachować ustawienia.
 
 ## Architektura i bezpieczeństwo
 
 - API nasłuchuje wyłącznie na `127.0.0.1:18745`, kontroluje Host, Origin i token.
 - Ustawienia, kolejka SQLite, token i dziennik pracy w tle są w `%LOCALAPPDATA%\TranyVid`.
-- Niedokończone pliki znajdują się w katalogu `.tranyvid` wewnątrz folderu docelowego. Operacja „Zapomnij” usuwa wyłącznie wpis błędu/anulowania i jego robocze fragmenty, nie gotowe pliki.
+- Niedokończone pliki znajdują się w katalogu `.tranyvid` wewnątrz folderu docelowego, ukrytym i systemowym w Windows. Aktywne i odroczone zadania zachowują fragmenty; po zakończeniu, błędzie końcowym lub anulowaniu katalog roboczy jest sprzątany, a pusty katalog nadrzędny usuwany. Operacja „Zapomnij” usuwa wyłącznie wpis błędu/anulowania i jego robocze fragmenty, nie gotowe pliki.
 - Rozszerzenie nie importuje cookies, nie wymaga uprawnień do wszystkich witryn i nie obchodzi DRM.
 - Dane użytkownika, pliki wideo, tokeny, kopie zapasowe i prywatne raporty testów nie są częścią repozytorium.
 

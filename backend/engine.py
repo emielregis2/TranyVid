@@ -7,12 +7,14 @@ import re
 import shutil
 import subprocess
 import stat
-import time
+import hashlib
+import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 from quality import choose_format, selector, MAX_HEIGHT, source_mp4, number, eligible_video, video_evidence, VIDEO_EXTENSIONS
 from transfer_policy import RetryableTransfer, retryable_error, http_status, permanent_access_error
+from workdirs import make_workdir, clear_job_workspace
 
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -51,30 +53,33 @@ def safe_title(title):
 
 @contextmanager
 def publication_lock(directory):
-    """Serialize final writes by this application, including dedicated worker processes."""
-    control=directory/".tranyvid"
-    control.mkdir(exist_ok=True)
-    with (control/"publication.lock").open("a+b") as lock:
-        if os.name=="nt":
-            import msvcrt
-            lock.seek(0,os.SEEK_END)
-            if lock.tell()==0:
-                lock.write(b"\0");lock.flush()
-            lock.seek(0)
-            while True:
-                try:
-                    msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
-                    break
-                except OSError as exc:
-                    if exc.errno not in (errno.EACCES,errno.EAGAIN,errno.EDEADLK):
-                        raise
-                    time.sleep(.10)
+    """Serialize publications without leaving a lock in the destination directory."""
+    key=hashlib.sha256(os.path.normcase(str(directory.resolve())).encode("utf-8")).hexdigest()
+    if os.name=="nt":
+        import ctypes
+        from ctypes import wintypes
+        kernel=ctypes.WinDLL("kernel32",use_last_error=True)
+        create=kernel.CreateMutexW
+        create.argtypes=[wintypes.LPVOID,wintypes.BOOL,wintypes.LPCWSTR];create.restype=wintypes.HANDLE
+        wait=kernel.WaitForSingleObject
+        wait.argtypes=[wintypes.HANDLE,wintypes.DWORD];wait.restype=wintypes.DWORD
+        release=kernel.ReleaseMutex
+        release.argtypes=[wintypes.HANDLE];release.restype=wintypes.BOOL
+        close=kernel.CloseHandle
+        close.argtypes=[wintypes.HANDLE];close.restype=wintypes.BOOL
+        handle=create(None,False,"Local\\TranyVidPublish_"+key)
+        if not handle:raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            if wait(handle,0xffffffff) not in (0,0x80):
+                raise ctypes.WinError(ctypes.get_last_error())
             try:yield
-            finally:
-                lock.seek(0)
-                msvcrt.locking(lock.fileno(),msvcrt.LK_UNLCK,1)
-        else:
-            import fcntl
+            finally:release(handle)
+        finally:close(handle)
+    else:
+        import fcntl
+        control=Path(tempfile.gettempdir())/("tranyvid-publish-"+str(os.getuid()))
+        control.mkdir(mode=0o700,exist_ok=True)
+        with (control/(key+".lock")).open("a+b") as lock:
             fcntl.flock(lock.fileno(),fcntl.LOCK_EX)
             try:yield
             finally:fcntl.flock(lock.fileno(),fcntl.LOCK_UN)
@@ -261,8 +266,7 @@ def transfer(job, update, canceled, activity=None, selection=None):
         raise RuntimeError("Brak FFmpeg lub FFprobe w PATH")
     if shutil.disk_usage(directory).free < 100 * 1024**2:
         raise ValueError("Mniej niż 100 MB wolnego miejsca")
-    work = directory / ".tranyvid" / job["id"]
-    work.mkdir(parents=True, exist_ok=True)
+    work = make_workdir(directory,job["id"])
     update("analiza", 0, "Wybieranie jakości")
     url, info, choice = resolve(job["urls"])
     video, audio, _ = choice
@@ -382,5 +386,5 @@ def transfer(job, update, canceled, activity=None, selection=None):
         raise InterruptedError("Anulowano")
     final=publish_unique(result,directory,title)
     # A cleanup problem must not mark an already published MP4 as failed.
-    shutil.rmtree(work,ignore_errors=True)
+    clear_job_workspace(directory,job["id"])
     return str(final)

@@ -31,9 +31,10 @@ class ManualTests(unittest.TestCase):
                 j=app.list_jobs()[0]
                 self.assertEqual((j["status"],j["attempts"],j["bytes_downloaded"],j["effective_segments"]),("oczekuje",0,0,8))
                 self.assertFalse(work.exists())
+                self.assertFalse(work.parent.exists())
                 self.assertEqual(final.read_bytes(),b"published")
                 with app.connect() as db:db.execute("UPDATE jobs SET status='błąd' WHERE id=?",(jid,))
-                work.mkdir();(work/"media.mp4.part").write_bytes(b"partial again")
+                work.mkdir(parents=True);(work/"media.mp4.part").write_bytes(b"partial again")
                 app.change_job(jid,"forget")
                 self.assertEqual(app.list_jobs(),[])
                 self.assertEqual(app.queue_summary()["errors"],0)

@@ -43,3 +43,9 @@ Wynik: 27/27 test?w jednostkowych PASS; testy JS widoku i ETA, collision_smoke, 
 - `test_extraction_diagnostics.py`: warianty o znanej rozdzielczości i brakującym kodeku; limit 1440p i wykluczenie DRM/audio-only; osobne komunikaty HTTP 403, 404, problemu wymiarów i 503. Testy wykorzystują neutralne symulowane metadane.
 
 Wynik: 34/34 testy jednostkowe PASS; queue_retry_smoke, collision_smoke, supervisor_range_smoke oraz browser_smoke PASS.
+
+## Regresja 0.3.4
+- `test_workdirs.py`: atrybuty Hidden/System, usuwanie katalogu zakończonego zadania i pustego nadrzędnego, zachowanie zadań odroczonych/aktywnych, kontrola ścieżki i sprzątanie starego pliku blokady.
+- `folder_smoke.py`: automatyczne utworzenie wielopoziomowej ścieżki wpisanej ręcznie, potwierdzenie nowego katalogu, historia i zachowanie ścieżek wcześniejszych zleceń.
+
+Wynik: 38/38 test?w jednostkowych PASS; testy JS widoku i ETA, folder_smoke, queue_retry_smoke, collision_smoke, supervisor_range_smoke oraz browser_smoke PASS. Test atrybut?w i usuni?cia katalog?w w wydzielonej, tymczasowej lokalizacji na docelowym dysku r?wnie? PASS.

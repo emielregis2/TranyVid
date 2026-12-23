@@ -16,15 +16,18 @@ def main():
         app.init()
         a=str(Path(temp)/"category-a");b=str(Path(temp)/"category-b")
         item={"title":"Neutral","urls":["https://example.com/fixture.mp4"]}
-        app.save_settings({"folder":a})
-        assert app.settings()["folder"]==a and Path(a).is_dir()
+        created=app.save_settings({"folder":a})
+        assert created["folder_created"] and app.settings()["folder"]==a and Path(a).is_dir()
+        nested=str(Path(temp)/"new"/"category"/"subfolder")
+        assert app.save_settings({"folder":nested})["folder_created"] and Path(nested).is_dir()
+        assert not app.save_settings({"folder":a})["folder_created"]
         with patch.object(app.subprocess,"check_output",return_value=json.dumps(b.replace("\\","/"))):
             app.pick_folder()
             deadline=time.monotonic()+3
             while app.settings_view()["picker"]["state"]=="open" and time.monotonic()<deadline:time.sleep(.02)
         view=app.settings_view()
         assert view["picker"]["state"]=="saved" and view["folder"]==b
-        assert view["recent"][:2]==[b,a]
+        assert view["recent"][:3]==[b,a,nested]
         app.save_settings({"segments":4,"parallel":1})
         assert app.settings()["folder"]==b
         try:app.enqueue([item],expected_folder=a)

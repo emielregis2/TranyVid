@@ -28,7 +28,7 @@ function updateFolderUI(){
   if(picking){label="Wybieranie folderu w oknie Windows…";style="pending";}
   else if(folderSaving){label="Zapisywanie katalogu…";style="pending";}
   else if(folderError){label=folderError;style="error";}
-  else if(folderDirty){label="Niezapisana ścieżka — Enter lub Zapisz";style="pending";}
+  else if(folderDirty){label="Enter lub Zapisz — brakujący katalog zostanie utworzony";style="pending";}
   else if(picker?.state==="error"){label=picker.message;style="error";}
   else if(online){label="✓ Aktywny katalog zapisany";style="success";}
   else {label="Silnik offline";style="pending";}
@@ -74,8 +74,9 @@ async function saveFolder(){
   if(!online||folderSaving||cfg?.picker?.state==="open")return false;
   folderSaving=true;folderError="";settingsGeneration++;updateFolderUI();syncSelection();
   try{
-    renderSettings(await api("/settings",{folder:$("folder").value}),{forceFolder:true});
-    msg("Aktywny katalog zapisany. Dotychczasowa kolejka bez zmian.");return true;
+    const saved=await api("/settings",{folder:$("folder").value});
+    renderSettings(saved,{forceFolder:true});
+    msg(saved.folder_created?"Aktywny katalog zapisany. Utworzono nowy katalog.":"Aktywny katalog zapisany. Dotychczasowa kolejka bez zmian.");return true;
   }catch(e){folderDirty=true;folderError=e.message;msg(e.message,true);return false;}
   finally{folderSaving=false;settingsGeneration++;updateFolderUI();syncSelection();}
 }

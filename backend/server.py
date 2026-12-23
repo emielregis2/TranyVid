@@ -5,7 +5,6 @@ import json
 import os
 import re
 import secrets
-import shutil
 import sqlite3
 import subprocess
 import sys
@@ -21,6 +20,7 @@ from supervisor import supervise
 from transfer_policy import RetryableTransfer, retry_plan, MAX_ATTEMPTS
 from urllib.parse import urlsplit
 from quality import source_mp4
+from workdirs import clear_job_workspace, reconcile_workdirs, TERMINAL
 
 PORT = 18745
 DATA = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "TranyVid"
@@ -131,8 +131,10 @@ def save_settings(payload):
     with LOCK:
         current=settings()
         updates={}
+        folder_created=False
         if "folder" in payload:
             folder=normalize_folder(payload["folder"])
+            folder_created=not Path(folder).exists()
             Path(folder).mkdir(parents=True,exist_ok=True)
             if not Path(folder).is_dir():
                 raise ValueError("Wybrana ścieżka nie jest katalogiem")
@@ -160,7 +162,7 @@ def save_settings(payload):
         with connect() as db:
             for k,v in updates.items():
                 db.execute("INSERT OR REPLACE INTO settings VALUES (?,?)",(k,json.dumps(v)))
-        return settings_view()
+        return dict(settings_view(),folder_created=folder_created)
 
 def list_jobs(include_completed=True):
     with connect() as db:
@@ -274,7 +276,7 @@ def execute(job):
     except InterruptedError:
         with connect() as db:
             now=time.time()
-            db.execute("UPDATE jobs SET status='anulowano',detail='Anulowano; fragmenty zachowane',finished_at=COALESCE(finished_at,?),updated_at=?,speed_bps=0 WHERE id=?",(now,now,jid))
+            db.execute("UPDATE jobs SET status='anulowano',detail='Anulowano; pliki robocze zostaną wyczyszczone',finished_at=COALESCE(finished_at,?),updated_at=?,speed_bps=0 WHERE id=?",(now,now,jid))
     except Exception as exc:
         detail=str(exc).splitlines()[0][:240] if isinstance(exc,(ValueError,RuntimeError,FileExistsError)) else type(exc).__name__
         detail=re.sub(r"https?://\S+","[URL]",detail)
@@ -282,8 +284,11 @@ def execute(job):
             now=time.time()
             db.execute("UPDATE jobs SET status='błąd',detail=?,finished_at=?,updated_at=?,speed_bps=0 WHERE id=? AND status!='anulowano'",(detail,now,now,jid))
     finally:
-        with LOCK:
-            ACTIVE.discard(jid);ACTIVE_HOSTS.pop(jid,None)
+        try:
+            if job_status(jid) in TERMINAL:clear_job_workspace(job["folder"],jid)
+        finally:
+            with LOCK:
+                ACTIVE.discard(jid);ACTIVE_HOSTS.pop(jid,None)
 
 def claim_jobs(now=None):
     if now is None:now=time.time()
@@ -317,9 +322,26 @@ def claim_jobs(now=None):
         db.commit()
     return claimed
 
+def maintain_workspaces():
+    # Keep claims/restarts synchronized with scratch deletion.
+    with LOCK,connect() as db:
+        by_folder={}
+        for r in db.execute("SELECT id,folder,status FROM jobs"):
+            by_folder.setdefault(r["folder"],{})[r["id"]]=r["status"]
+        cfg=settings()
+        for folder in [cfg["folder"],*cfg.get("recent",[])]:
+            by_folder.setdefault(folder,{})
+        for folder,statuses in by_folder.items():
+            reconcile_workdirs(folder,statuses,ACTIVE)
+
 def scheduler():
+    last_cleanup=0
     while True:
         try:
+            now=time.monotonic()
+            if now-last_cleanup>=20:
+                last_cleanup=now
+                maintain_workspaces()
             for job in claim_jobs():POOL.submit(execute,job)
         except Exception:
             pass
@@ -329,7 +351,7 @@ def change_job(jid, action):
     now=time.time()
     with LOCK,connect() as db:
         if action=="cancel":
-            db.execute("""UPDATE jobs SET status='anulowano',detail='Anulowano; fragmenty zachowane',
+            db.execute("""UPDATE jobs SET status='anulowano',detail='Anulowano; katalog roboczy zostanie wyczyszczony',
                 finished_at=?,updated_at=?,speed_bps=0,next_attempt=0 WHERE id=? AND status NOT IN ('gotowe','błąd','anulowano')""",(now,now,jid))
         elif action in ("retry","restart","forget"):
             if jid in ACTIVE:raise ValueError("Poczekaj na zatrzymanie aktywnego transferu")
@@ -337,14 +359,8 @@ def change_job(jid, action):
             allowed=("błąd","anulowano") if action=="forget" else ("błąd","anulowano","odroczono")
             if not row or row["status"] not in allowed:
                 raise ValueError("Operacja nie jest dostępna dla tego zadania")
-            # Only the managed per-job temporary folder, never any published video.
-            if not re.fullmatch(r"[a-f0-9]{32}",str(jid)):
-                raise ValueError("Nieprawidłowy identyfikator zadania")
-            folder=Path(row["folder"]).resolve()
-            work_root=folder/".tranyvid";work=work_root/jid
-            if work_root.resolve()!=work_root or work.resolve()!=work:
-                raise ValueError("Nieoczekiwane przekierowanie katalogu roboczego")
-            if work.exists():shutil.rmtree(work)
+            # Only the validated managed per-job temporary folder, never any published video.
+            clear_job_workspace(row["folder"],jid,strict=True)
             if action=="forget":
                 db.execute("DELETE FROM jobs WHERE id=?",(jid,))
                 return {"ok":True}
