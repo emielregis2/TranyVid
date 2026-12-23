@@ -16,7 +16,7 @@ class Quiet(SimpleHTTPRequestHandler):
 def main():
     with tempfile.TemporaryDirectory(prefix="tranyvid-collision-") as temp:
         root=Path(temp);src=root/"src";src.mkdir();out=root/"out";out.mkdir()
-        for name,width,height in (("a.mp4",320,240),("b.mp4",640,360)):
+        for name,width,height in (("a.mp4",320,240),("b.mp4",640,360),("c.mp4",854,480),("d.mp4",1280,720)):
             run(["ffmpeg","-v","error","-y","-f","lavfi","-i",f"testsrc2=size={width}x{height}:rate=8","-t","1.5","-c:v","libx264","-preset","ultrafast",str(src/name)])
         original=out/"Test video.mp4";original.write_bytes((src/"a.mp4").read_bytes())
         existing=out/"Test video_1.mp4";existing.write_bytes((src/"b.mp4").read_bytes())
@@ -28,10 +28,15 @@ def main():
                 return Path(transfer(job,lambda *a:None,lambda:False))
             with ThreadPoolExecutor(max_workers=2) as pool:
                 results=list(pool.map(download,["a.mp4","b.mp4"]))
-            assert {p.name for p in results}=={"Test video_2.mp4","Test video_3.mp4"}
+            assert {p.name for p in results}=={"Test video.mp4","Test video_1.mp4"}
             assert sorted(probe(p)[0] for p in results)==[240,360]
             assert original.read_bytes()==old[0] and existing.read_bytes()==old[1]
-            print("PASS: two parallel verified MP4s, suffixes _2 and _3, existing MP4s byte-identical",flush=True)
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                new=list(pool.map(download,["c.mp4","d.mp4"]))
+            assert {p.name for p in new}=={"Test video_2.mp4","Test video_3.mp4"}
+            assert sorted(probe(p)[0] for p in new)==[480,720]
+            assert original.read_bytes()==old[0] and existing.read_bytes()==old[1]
+            print("PASS: parallel MP4s: identical files replaced, distinct files get _2 and _3",flush=True)
             server.shutdown()
 
 if __name__=="__main__":

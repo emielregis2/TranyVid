@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.3.2 — kolizje plików i orientacyjny czas kolejki
+- Tylko istniejący MP4 o tej samej nazwie, rozmiarze i identycznej zawartości jest zastępowany atomowo. Każda różnica oznacza numerowany plik. Blokada między procesami podczas publikacji.
+- Podsumowanie kolejki pokazuje sumę aktualnych prędkości, przybliżony czas do końca i przewidywaną godzinę. Rozmiary nieznanych zadań szacowane na podstawie zaobserwowanych transferów; po zatrzymaniu lub przy braku danych ETA nie jest wyliczane.
+
 ## 0.3.1 — aktywna kolejka, jakość i tryb tła
 - Gotowe zadania pozostają w liczniku i historii bazy, ale znikają z listy roboczej.
 - Błędy są wyróżnione i można je ponowić od początku lub usunąć opcją „Zapomnij”.

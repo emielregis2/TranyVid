@@ -6,6 +6,9 @@ import json
 import re
 import shutil
 import subprocess
+import stat
+import time
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 from quality import choose_format, selector, MAX_HEIGHT, source_mp4, number
@@ -46,13 +49,90 @@ def safe_title(title):
         title="_"+title
     return title
 
+@contextmanager
+def publication_lock(directory):
+    """Serialize final writes by this application, including dedicated worker processes."""
+    control=directory/".tranyvid"
+    control.mkdir(exist_ok=True)
+    with (control/"publication.lock").open("a+b") as lock:
+        if os.name=="nt":
+            import msvcrt
+            lock.seek(0,os.SEEK_END)
+            if lock.tell()==0:
+                lock.write(b"\0");lock.flush()
+            lock.seek(0)
+            while True:
+                try:
+                    msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+                    break
+                except OSError as exc:
+                    if exc.errno not in (errno.EACCES,errno.EAGAIN,errno.EDEADLK):
+                        raise
+                    time.sleep(.10)
+            try:yield
+            finally:
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(),msvcrt.LK_UNLCK,1)
+        else:
+            import fcntl
+            fcntl.flock(lock.fileno(),fcntl.LOCK_EX)
+            try:yield
+            finally:fcntl.flock(lock.fileno(),fcntl.LOCK_UN)
+
+def file_stamp(info):
+    # Windows may report different st_ctime on path and handle for a freshly
+    # closed file; use identity, size and last-write time there.
+    return (info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns,
+            None if os.name=="nt" else info.st_ctime_ns)
+
+def identical_snapshot(result,candidate):
+    """Size prefilter, then exact byte comparison. Never follow a target symlink."""
+    try:
+        src_info=result.stat()
+        dst_info=candidate.stat(follow_symlinks=False)
+        if not stat.S_ISREG(dst_info.st_mode) or src_info.st_size!=dst_info.st_size:
+            return None
+        stamp=file_stamp(dst_info)
+        with result.open("rb") as src,candidate.open("rb") as dst:
+            if file_stamp(os.fstat(dst.fileno()))!=stamp:return None
+            while True:
+                a=src.read(1024*1024);b=dst.read(1024*1024)
+                if a!=b:return None
+                if not a:break
+            if file_stamp(os.fstat(src.fileno()))!=file_stamp(src_info):return None
+            if file_stamp(os.fstat(dst.fileno()))!=stamp:return None
+        if file_stamp(candidate.stat(follow_symlinks=False))==stamp:return stamp
+    except OSError:
+        # Unreadable or concurrently moved existing entries are not safe to replace.
+        pass
+    return None
+
 def publish_unique(result, directory, title):
-    """Publish a verified file without ever replacing an existing filesystem entry."""
+    """Replace only a byte-identical verified MP4; give different content a suffix."""
     result=Path(result)
     directory=Path(directory)
-    base=safe_title(title)
+    with publication_lock(directory):
+        return _publish_locked(result,directory,safe_title(title))
+
+def _publish_locked(result,directory,base):
     for n in itertools.count():
         candidate=directory / (base + (f"_{n}" if n else "") + ".mp4")
+        if os.path.lexists(candidate):
+            if result==candidate:return candidate
+            snapshot=identical_snapshot(result,candidate)
+            if snapshot is not None:
+                try:
+                    if file_stamp(candidate.stat(follow_symlinks=False))==snapshot:
+                        os.replace(result,candidate)
+                        # POSIX rename can be a no-op for two hard links to one inode.
+                        if result.exists() and result!=candidate:
+                            try:result.unlink()
+                            except OSError:pass
+                        return candidate
+                except OSError:
+                    # For example, a viewer has the target locked. Preserve it.
+                    pass
+            if os.path.lexists(candidate):continue
         try:
             if os.name=="nt":
                 # Windows rename is atomic within this volume and fails if target exists.

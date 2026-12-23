@@ -31,3 +31,10 @@ FFmpeg/FFprobe oraz aria2 muszą być dostępne w PATH dla testów transferu. Te
 ## Zakres weryfikacji
 
 Testy nie gwarantują obsługi wszystkich zewnętrznych witryn. Wynik wyboru jakości zależy od wariantów rozpoznanych przez ekstraktor w chwili pobierania. Testy nie obchodziły ochrony dostępu ani DRM.
+
+## Regresja 0.3.2
+- `test_naming.py`: identyczne pliki zastępowane, równe rozmiary z różną zawartością numerowane, identyczny numerowany wariant wykorzystywany, równoległe procesy nie tracą odmiennych plików.
+- `collision_smoke.py`: realne neutralne MP4 z lokalnego serwera; identyczne wersje zastępowane, różne rozdzielczości numerowane.
+- `node tests/test_queue_metrics.js`: suma prędkości, szacowanie czasu kolejki, odrzucanie nieaktualnych pomiarów, brak rozmiaru, finalizacja.
+
+Wynik: 27/27 test?w jednostkowych PASS; testy JS widoku i ETA, collision_smoke, supervisor_range_smoke oraz browser_smoke PASS. Dodatkowy test neutralnych plik?w w tymczasowym katalogu na dysku docelowym: PASS.

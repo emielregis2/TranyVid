@@ -141,6 +141,7 @@ function localTime(epoch){
   const clock=d.toLocaleTimeString("pl-PL",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
   return d.toDateString()===now.toDateString()?clock:d.toLocaleDateString("pl-PL")+" "+clock;
 }
+const queueMetricsState=newQueueMetricsState();
 function renderSummary(s){
   const active=s.active+s.waiting,deferred=s.deferred;
   let title="Kolejka pusta";
@@ -157,6 +158,12 @@ function renderSummary(s){
   $("queueProgress").max=Math.max(1,s.total);$("queueProgress").value=s.completed;
   for(const [id,key] of [["queueActive","active"],["queueWaiting","waiting"],["queueDeferred","deferred"],["queueErrors","errors"],["queueCanceled","canceled"]])
     $(id).textContent=s[key];
+  const metric=estimateQueueMetrics(displayedJobs,s,queueMetricsState);
+  $("queueSpeed").textContent=metric.speed>=1e6?(metric.speed/1e6).toLocaleString("pl-PL",{minimumFractionDigits:1,maximumFractionDigits:1})+" MB/s":
+    (metric.speed/1000).toLocaleString("pl-PL",{maximumFractionDigits:0})+" KB/s";
+  $("queueEta").textContent=metric.eta!==null?"~ "+formatQueueDuration(metric.eta):metric.mode==="done"?"—":metric.mode==="finalizing"?"Finalizacja":"Obliczanie…";
+  $("queueEtaNote").textContent=metric.eta!==null?"Przewidywany koniec: ok. "+localTime(Date.now()/1000+metric.eta)+" · szacunek rozmiarów i stałej prędkości":
+    metric.mode==="waiting"?"Brak aktywnego transferu — oczekiwanie na dane.":metric.mode==="estimating"?"Szacunek pojawi się po zebraniu danych o rozmiarze.":"";
   $("queueLast").textContent=s.last_completed?"Ostatnie zakończenie: "+localTime(s.last_completed)+(s.unknown_completed?" · starsze bez zapisanej godziny":""):
     (s.unknown_completed?"Godzina zakończenia starszych zadań nie została zapisana.":"Ostatnie zakończenie: —");
 }
