@@ -1,4 +1,4 @@
-"""Regression: 14 format links must never be treated as 14 related films."""
+"""Regression: quality controls excluded; 25 detected films, 13 selected by default."""
 import base64
 import functools
 import tempfile
@@ -31,7 +31,8 @@ def main():
                 cards.append(f'<div class="tile"><a href="{href}"><span class="thumb" style="background-image:url(/cover.png);display:block;width:120px;height:80px"></span></a><a href="{href}" title="{title}">{title}</a></div>')
             else:
                 cards.append(f'<div class="tile"><img data-original="/cover.png" alt="{title}"><a href="{href}" title="{title}">{title}</a><span>00:08</span></div>')
-        (src/"index.html").write_text('<!doctype html><meta charset="utf-8"><title>Neutral main</title><main><video poster="/cover.png" preload="none"><source src="/primary.mp4"></video><div class="downloads">'+''.join(variants)+'</div><h2>Related videos</h2><section>'+''.join(cards)+'</section></main><nav><a href="/videos">All videos</a><a href="/documentation">Help</a></nav>',encoding="utf-8")
+        extras=[f'<article><a href="/video-extra-{i}/neutral-extra-{i}/" title="Extra clip {i}"><img src="/cover.png" alt="Extra clip {i}"></a></article>' for i in range(1,13)]
+        (src/"index.html").write_text('<!doctype html><meta charset="utf-8"><title>Neutral main</title><main><video poster="/cover.png" preload="none"><source src="/primary.mp4"></video><div class="downloads">'+''.join(variants)+'</div><section id="extraRecommendations" hidden>'+''.join(extras)+'</section><h2>Related videos</h2><section>'+''.join(cards)+'</section></main><nav><a href="/videos">All videos</a><a href="/documentation">Help</a></nav>',encoding="utf-8")
         with ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Quiet,directory=str(src))) as fixture:
             threading.Thread(target=fixture.serve_forever,daemon=True).start()
             base=f"http://127.0.0.1:{fixture.server_port}"
@@ -56,8 +57,47 @@ def main():
                     for i in range(1,13):expect(panel.locator("#videos")).to_contain_text(f"Neutral clip {i}")
                     expect(panel.locator(".thumbnail")).to_have_count(13)
                     panel.wait_for_function("() => Array.from(document.querySelectorAll('.thumbnail')).length===13 && Array.from(document.querySelectorAll('.thumbnail')).every(i=>i.complete&&i.naturalWidth>0)",timeout=10000)
+                    expect(panel.locator("#scanStatus")).to_contain_text("24 powiązanych")
+                    expect(panel.locator("#scanStatus")).to_contain_text("Domyślna lista: 13")
+                    expect(panel.locator("#showMore")).to_have_text("Pokaż więcej (+12)")
+                    expect(panel.locator("#videos")).not_to_contain_text("Extra clip")
+                    assert panel.evaluate("selectedCandidates().length")==13
+                    panel.locator("#showMore").click()
+                    expect(panel.locator(".video")).to_have_count(25)
+                    expect(panel.locator("#selectedCount")).to_have_text("13 / 25")
+                    expect(panel.locator(".video input").nth(13)).not_to_be_checked()
+                    expect(panel.locator(".video").nth(13)).to_contain_text("Extra clip 1")
+                    panel.locator(".video input").nth(13).check()
+                    expect(panel.locator("#selectedCount")).to_have_text("14 / 25")
+                    assert panel.evaluate("selectedCandidates().length")==14
+                    panel.locator("#showMore").click()
+                    expect(panel.locator("#selectedCount")).to_have_text("13 / 13")
+                    assert panel.evaluate("selectedCandidates().length")==13
+                    panel.locator("#showMore").click()
+                    expect(panel.locator("#selectedCount")).to_have_text("13 / 25")
+                    panel.locator("#selectAll").click()
+                    expect(panel.locator("#selectedCount")).to_have_text("25 / 25")
+                    panel.locator("#showMore").click()
+                    panel.locator("#selectNone").click()
+                    expect(panel.locator("#selectedCount")).to_have_text("0 / 13")
+                    panel.locator("#selectAll").click()
+                    expect(panel.locator("#selectedCount")).to_have_text("13 / 13")
+                    panel.locator("#showMore").click()
+                    expect(panel.locator("#selectedCount")).to_have_text("13 / 25")
+                    panel.locator("#selectAll").click()
+                    panel.locator("#scan").click()
+                    expect(panel.locator("#selectedCount")).to_have_text("13 / 13")
+                    # All 24 related cards rendered: the same default cap applies.
+                    source.evaluate("document.getElementById('extraRecommendations').hidden=false")
+                    panel.locator("#scan").click()
+                    expect(panel.locator("#scan")).to_be_enabled()
+                    expect(panel.locator("#selectedCount")).to_have_text("13 / 13")
+                    expect(panel.locator("#showMore")).to_have_text("Pokaż więcej (+12)")
+                    expect(panel.locator(".video").nth(1)).to_contain_text("Extra clip 1")
+                    expect(panel.locator("#videos")).not_to_contain_text("Neutral clip")
+                    assert panel.evaluate("selectedCandidates().length")==13
                     assert not errors,errors
-                    print("PASS: 1 main + 12 related, 14 quality controls excluded, 13 thumbnails loaded, all selected",flush=True)
+                    print("PASS: 25 unique films detected, 13 default, 12 hidden or overflow optional; quality controls excluded; visible priority, thumbnails, explicit selections, collapse and rescan verified",flush=True)
                 finally:context.close()
             fixture.shutdown()
 

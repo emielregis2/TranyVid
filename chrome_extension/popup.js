@@ -1,6 +1,10 @@
 "use strict";
 const $=id=>document.getElementById(id);
 let token="", online=false, candidates=[], cfg=null, sourceTab=null, scanSequence=0, analyzing=false;
+const DEFAULT_RELATED_LIMIT=12;
+let expandedExtras=false;
+const visibleCandidates=()=>candidates.filter(v=>!v.overflow||expandedExtras);
+const selectedCandidates=()=>visibleCandidates().filter(v=>v.checked);
 let folderDirty=false,speedDirty=false,folderSaving=false,speedSaving=false,refreshing=false,connecting=false,enqueueing=false,settingsGeneration=0;
 let pickerOperation="",recentSignature="",folderError="";
 const initialTab=Number(new URL(location.href).searchParams.get("sourceTab"))||null;
@@ -88,14 +92,19 @@ async function saveSpeed(){
   finally{speedSaving=false;settingsGeneration++;updateFolderUI();}
 }
 function syncSelection(){
-  const n=candidates.filter(x=>x.checked).length;
-  $("selectedCount").textContent=n+" / "+candidates.length;
+  const n=selectedCandidates().length;
+  $("selectedCount").textContent=n+" / "+visibleCandidates().length;
   $("download").disabled=!online||!n||!$("authorized").checked||enqueueing||folderSaving||cfg?.picker?.state==="open";
   $("inspect").disabled=!online||!n||analyzing;
 }
 function renderCandidates(){
   const list=$("videos");list.replaceChildren();
-  candidates.forEach((v,i)=>{
+  const extras=candidates.filter(v=>v.overflow).length;
+  const more=$("showMore");
+  more.hidden=!extras;
+  more.textContent=expandedExtras?"Pokaż mniej":"Pokaż więcej (+"+extras+")";
+  more.setAttribute("aria-expanded",String(expandedExtras));
+  visibleCandidates().forEach(v=>{
     const label=node("label",undefined,"video");
     const cb=node("input");cb.type="checkbox";cb.checked=v.checked;
     cb.addEventListener("change",()=>{v.checked=cb.checked;syncSelection();});
@@ -127,11 +136,22 @@ async function scan(){
     const old=new Map(candidates.map(v=>[v.urls[0],v]));
     const result=res.result||{items:[],skippedVariants:0};
     const items=Array.isArray(result)?result:result.items||[];
-    candidates=items.map(v=>{const prev=old.get(v.urls[0]);return prev?{...v,checked:prev.checked,quality:prev.quality,error:prev.error}:v;});
+    expandedExtras=false;
+    let defaultRelated=0;
+    candidates=items.map(v=>{
+      const prev=old.get(v.urls[0]);
+      const overflow=!v.main&&(v.visible===false||defaultRelated>=DEFAULT_RELATED_LIMIT);
+      if(!v.main&&!overflow)defaultRelated++;
+      return {...v,overflow,checked:!overflow&&(prev&&!prev.overflow?prev.checked:true),
+        quality:prev?.quality,error:prev?.error};
+    });
     scanSequence++;renderCandidates();
     const related=candidates.filter(v=>!v.main).length;
+    const extras=candidates.filter(v=>v.overflow).length;
     const skipped=Number(result.skippedVariants||0);
-    $("scanStatus").textContent="Wykryto: "+(candidates.length-related)+" głównych, "+related+" powiązanych."+(skipped?" Pominięto "+skipped+" linków do wariantów jakości.":"");
+    $("scanStatus").textContent="Wykryto: "+(candidates.length-related)+" głównych, "+related+" powiązanych."+
+      (extras?" Domyślna lista: "+(candidates.length-extras)+". Dodatkowe: "+extras+".":"")+
+      (skipped?" Pominięto "+skipped+" linków do wariantów jakości.":"");
   }catch(e){$("scanStatus").textContent="Nie można analizować tej karty. Dodaj adres ręcznie.";}
   finally{$("scan").disabled=false;}
 }
@@ -259,7 +279,7 @@ $("inspect").onclick=async()=>{
   if(analyzing||!online)return;
   analyzing=true;syncSelection();
   const version=scanSequence;
-  const targets=candidates.filter(v=>v.checked);let done=0;
+  const targets=selectedCandidates();let done=0;
   let cursor=0;
   async function worker(){
     while(cursor<targets.length&&version===scanSequence){
@@ -272,8 +292,13 @@ $("inspect").onclick=async()=>{
   try{await Promise.all(Array.from({length:Math.min(3,targets.length)},worker));}
   finally{analyzing=false;syncSelection();}
 };
-$("selectAll").onclick=()=>{candidates.forEach(v=>v.checked=true);renderCandidates();};
+$("selectAll").onclick=()=>{visibleCandidates().forEach(v=>v.checked=true);renderCandidates();};
 $("selectNone").onclick=()=>{candidates.forEach(v=>v.checked=false);renderCandidates();};
+$("showMore").onclick=()=>{
+  expandedExtras=!expandedExtras;
+  if(!expandedExtras)candidates.filter(v=>v.overflow).forEach(v=>v.checked=false);
+  renderCandidates();
+};
 $("authorized").onchange=syncSelection;
 $("add").onclick=()=>{const url=$("manual").value.trim();if(!valid(url))return msg("Nieprawidłowy adres HTTP(S).",true);if(candidates.some(v=>v.urls.includes(url)))return msg("Adres jest już na liście.");if(candidates.length>=50)return msg("Limit 50 filmów.",true);candidates.push({urls:[url],title:"",main:false,checked:true});$("manual").value="";renderCandidates();};
 $("download").onclick=async()=>{
@@ -286,7 +311,7 @@ $("download").onclick=async()=>{
     renderSettings(fresh);
     if(fresh.folder!==displayed){msg("Aktywny katalog został zmieniony. Sprawdź ścieżkę i ponownie kliknij Dodaj do kolejki.",true);return;}
     if(fresh.picker?.state==="open"){msg("Najpierw zakończ wybór katalogu.",true);return;}
-    const data=await api("/enqueue",{expected_folder:fresh.folder,items:candidates.filter(x=>x.checked).map(({title,urls})=>({title,urls}))});
+    const data=await api("/enqueue",{expected_folder:fresh.folder,items:selectedCandidates().map(({title,urls})=>({title,urls}))});
     msg("Dodano: "+data.added+", pominięto: "+data.skipped+" · "+data.folder);await refreshJobs();
   }catch(e){msg(e.message,true);await refreshSettings();}
   finally{enqueueing=false;syncSelection();}

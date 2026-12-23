@@ -49,3 +49,9 @@ Wynik: 34/34 testy jednostkowe PASS; queue_retry_smoke, collision_smoke, supervi
 - `folder_smoke.py`: automatyczne utworzenie wielopoziomowej ścieżki wpisanej ręcznie, potwierdzenie nowego katalogu, historia i zachowanie ścieżek wcześniejszych zleceń.
 
 Wynik: 38/38 test?w jednostkowych PASS; testy JS widoku i ETA, folder_smoke, queue_retry_smoke, collision_smoke, supervisor_range_smoke oraz browser_smoke PASS. Test atrybut?w i usuni?cia katalog?w w wydzielonej, tymczasowej lokalizacji na docelowym dysku r?wnie? PASS.
+
+
+## Regresja 0.3.5
+- `discovery_smoke.py`: 25 unikalnych materiałów, w tym 12 ukrytych w DOM przed widocznymi lub 12 nadmiarowych widocznych; domyślnie zaznaczone 13, pozostałe odznaczone i dostępne po rozwinięciu. Sprawdza miniatury, 14 pominiętych wariantów jakości, wybór dodatkowych pozycji, zwijanie, ponowny skan i liczbę wybranych zadań.
+
+Wynik: 38/38 testów jednostkowych PASS; testy JS widoku kolejki i ETA, discovery_smoke oraz pełny browser_smoke PASS na neutralnych materiałach lokalnych.

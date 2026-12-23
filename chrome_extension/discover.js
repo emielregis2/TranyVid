@@ -16,6 +16,18 @@ function discoverPage(){
   };
   const clean=s=>String(s||"").replace(/\s+/g," ").trim();
   const textOf=el=>clean(el?.textContent);
+  // Rendered anywhere in the document (including below the viewport), not merely present in the DOM.
+  function rendered(el){
+    if(!el)return false;
+    for(let n=el;n;n=n.parentElement){
+      const style=getComputedStyle(n);
+      if(n.hidden||n.getAttribute("aria-hidden")==="true"||style.display==="none"||
+         style.visibility==="hidden"||style.visibility==="collapse"||style.contentVisibility==="hidden"||
+         Number(style.opacity)===0)return false;
+    }
+    const hasBox=n=>[...n.getClientRects()].some(r=>r.width>0&&r.height>0);
+    return hasBox(el)||[...el.querySelectorAll("img,picture,video,span")].some(hasBox);
+  }
   const formatLabel=s=>{
     s=clean(s);
     // Standalone quality/codec/download controls, not genuine video titles.
@@ -66,7 +78,7 @@ function discoverPage(){
     const values=[el?.getAttribute("title"),el?.getAttribute("aria-label"),el?.querySelector("img")?.alt,textOf(el),fallback];
     return values.map(clean).find(t=>t&&!formatLabel(t)&&!/^\d{1,2}:\d{2}(?::\d{2})?$/.test(t))?.slice(0,300)||"Film";
   }
-  function add(urls,title,main,thumbnail="",duration="",labelQuality=""){
+  function add(urls,title,main,thumbnail="",duration="",labelQuality="",visible=true){
     urls=[...new Set(urls.map(abs).filter(Boolean))].slice(0,12);
     if(!urls.length)return;
     const existing=urls.map(u=>byUrl.get(u)).find(Boolean);
@@ -74,10 +86,11 @@ function discoverPage(){
       existing.urls=[...new Set([...existing.urls,...urls])].slice(0,12);
       existing.urls.forEach(u=>byUrl.set(u,existing));
       if(!existing.thumbnail)existing.thumbnail=thumbnail;
+      existing.visible=existing.visible||visible;
       return;
     }
     if(list.length>=50)return;
-    const item={urls,title:clean(title||"Film").slice(0,300),main,thumbnail,duration,labelQuality,checked:true};
+    const item={urls,title:clean(title||"Film").slice(0,300),main,thumbnail,duration,labelQuality,visible,checked:true};
     urls.forEach(u=>byUrl.set(u,item));list.push(item);
   }
   const sourcesOf=v=>v?[v.currentSrc,v.src,v.getAttribute("data-src"),...[...v.querySelectorAll("source")].flatMap(s=>[s.src,s.getAttribute("data-src")])]:[];
@@ -92,7 +105,8 @@ function discoverPage(){
     const v=videos[0];
     add([page,...sourcesOf(v),...og],document.title,true,thumbnailOf(v)||ogImage);
   }else{
-    videos.forEach((v,i)=>add(i===0?[page,...sourcesOf(v),...og]:sourcesOf(v),i===0?document.title:titleOf(v,"Wideo "+(i+1)),i===0,thumbnailOf(v)||(i===0?ogImage:null)));
+    videos.sort((a,b)=>Number(rendered(b))-Number(rendered(a)));
+    videos.forEach((v,i)=>add(i===0?[page,...sourcesOf(v),...og]:sourcesOf(v),i===0?document.title:titleOf(v,"Wideo "+(i+1)),i===0,thumbnailOf(v)||(i===0?ogImage:null),"","",rendered(v)));
     if(!list.length)add([page,...og],document.title,true,ogImage);
   }
   // Aggregate thumbnail link and title link with the same destination.
@@ -127,9 +141,10 @@ function discoverPage(){
     }
     return null;
   }
-  for(const [href,anchors] of groups){
+  const rankedGroups=[...groups].map(([href,anchors])=>({href,anchors,visible:anchors.some(rendered)}))
+    .sort((a,b)=>Number(b.visible)-Number(a.visible));
+  for(const {href,anchors,visible} of rankedGroups){
     if(list.length>=50)break;
-    const first=anchors[0];
     if(anchors.every(a=>a.closest("nav,footer,header")&&!a.querySelector(visualSelector)))continue;
     const explicit=direct(href), videoLink=videoPage(href);
     if(!explicit&&!videoLink&&!anchors.some(a=>a.closest('[itemtype*="VideoObject"]')))continue;
@@ -143,7 +158,8 @@ function discoverPage(){
     const names=anchors.map(a=>titleOf(a)).filter(t=>t!=="Film");
     const title=names.find(t=>t.length>3&&!/^(?:watch|play|odtwórz|video|film)$/i.test(t))
       ||cards.map(c=>titleOf(c)).find(t=>t!=="Film")||new URL(href).pathname;
-    add([href],title,false,cover,duration,quality);
+    add([href],title,false,cover,duration,quality,visible);
   }
+  list.sort((a,b)=>Number(b.main)-Number(a.main)||Number(b.visible)-Number(a.visible));
   return {items:list,skippedVariants};
 }

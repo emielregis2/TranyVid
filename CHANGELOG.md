@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 0.3.5 — limit domyślnej listy materiałów
+- Film główny i maksymalnie 12 widocznych pozycji powiązanych na domyślnej liście; priorytet elementów renderowanych w dokumencie, także poniżej ekranu.
+- Dodatkowe wykryte pozycje są dostępne przez „Pokaż więcej”, początkowo odznaczone. Zwinięcie odznacza dodatkowe pozycje; analiza jakości i dodawanie do kolejki obejmują tylko zaznaczone pozycje widocznej listy.
+- Bez zmiany istniejących zadań, ustawień i silnika.
+
 ## 0.3.4 — widoczność katalogów roboczych i ręczna ścieżka
 - Katalogi .tranyvid i zadania otrzymują atrybuty Hidden i System w Windows; po stanach końcowych sprzątane są robocze pliki oraz pusty katalog nadrzędny, także w cyklicznej kontroli. Aktywne i odroczone fragmenty nie są usuwane.
 - Blokada publikacji w Windows używa nazwanego mutexu zamiast pliku w katalogu docelowym.
