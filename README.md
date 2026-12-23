@@ -18,13 +18,15 @@ Uniwersalny, lokalny menedżer materiałów wideo: rozszerzenie Chrome MV3 oraz 
 
 ## Instalacja i uruchomienie
 
+**Instrukcja krok po kroku:** [instalacja na innym komputerze, aktualizacja, dane lokalne i diagnostyka](docs/INSTALACJA.md). **Przewodnik:** [obsługa programu, jakość, kolejka, historia i powiadomienia](docs/OBSLUGA.md).
+
 1. Zainstaluj Python 3.12 z launcherem `py.exe`, Chrome oraz FFmpeg i FFprobe dostępne w PATH. Opcjonalnie zainstaluj aria2 (np. `winget install aria2.aria2`).
 2. Uruchom `install.bat`, który tworzy lokalne środowisko `.venv` i instaluje zależności.
 3. Uruchom `start.bat` lub bezpośrednio `start_background.vbs`. Silnik uruchomi się w tle. `start_console.bat` służy wyłącznie do diagnostyki, gdy silnik nie działa.
 4. W Chrome otwórz `chrome://extensions/`, włącz tryb programisty, wybierz „Załaduj rozpakowane” i wskaż folder `chrome_extension`.
 5. Przy pierwszym połączeniu użyj tokenu wygenerowanego lokalnie w `%LOCALAPPDATA%\TranyVid\token.txt`. W PowerShellu można odczytać go poleceniem `Get-Content "$env:LOCALAPPDATA\TranyVid\token.txt"`. Traktuj token jak poufne hasło. Rozszerzenie zachowuje go lokalnie.
 6. Wpisz ręcznie pełną ścieżkę aktywnego katalogu (brakujące katalogi zostaną utworzone przy zapisie), zatwierdź Enterem lub „Zapisz”, wskaż dozwolone materiały i dodaj je do kolejki. Silnik i katalog pozostają niezależne od aktualnie otwartej karty.
-7. Po aktualizacji kodu odśwież rozszerzenie w `chrome://extensions/`, nie usuwaj go, aby zachować ustawienia.
+7. Po aktualizacji backendu poczekaj na zakończenie kolejki, zatrzymaj poprzedni proces silnika i uruchom `start.bat` ponownie. Odśwież rozszerzenie w `chrome://extensions/`, nie usuwaj go, aby zachować ustawienia. Pełna procedura w [instrukcji instalacji](docs/INSTALACJA.md).
 
 ## Architektura i bezpieczeństwo
 

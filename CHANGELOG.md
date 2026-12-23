@@ -1,5 +1,8 @@
 # Historia zmian
 
+## Dokumentacja po wydaniu 0.3.8
+- Dodano instrukcję instalacji na innym komputerze, aktualizacji, diagnostyki i przewodnik użytkownika; uaktualniono opis architektury oraz punkt wejścia do testów. Bez zmian w logice i wersji pakietu.
+
 ## 0.3.8 — neutralne powiadomienie i weryfikacja obecności plików
 - Pominięcie wpisu historii tylko wtedy, gdy wcześniej zapisany niepusty MP4 nadal znajduje się w katalogu docelowym; brakujący plik automatycznie tworzy nowe zadanie.
 - Trwałe śledzenie poszczególnych zleceń, także pozycji już oczekujących w kolejce. Po zakończeniu wszystkich pozycji neutralne powiadomienie Chrome/Windows z liczbami, bez tytułów, ścieżek czy adresów; błędy i anulowania nie są raportowane jako sukces.

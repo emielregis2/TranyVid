@@ -1,4 +1,8 @@
-# Testy TranyVid 0.3.1
+# Testy TranyVid — stan 0.3.8 i historia regresji
+
+**Ostatnia zweryfikowana wersja:** 0.3.8. Wynik: 41/41 testów jednostkowych, testy JavaScript widoku kolejki, ETA i powiadomień, discovery_smoke oraz pełny browser_smoke PASS. Test 1080p MP4 kontra 1440p TS wykonany w 0.3.7 potwierdził zapis MP4 1440p; mechanizm wyboru jakości nie był zmieniany w 0.3.8.
+
+Poniższe wyniki wcześniejszych wersji zachowano historycznie; nie opisują one każdorazowo najnowszego zachowania programu.
 
 Środowisko testowe: Windows, Python 3.12, FFmpeg/FFprobe, aria2, Playwright/Chromium. Testy automatyczne wykorzystują neutralne lokalne materiały syntetyczne, odizolowane foldery i bazy SQLite.
 
@@ -18,15 +22,18 @@ Z katalogu głównego projektu:
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 node tests\test_queue_view.js
+node tests\test_queue_metrics.js
+node tests\test_notifications.js
 .\.venv\Scripts\python.exe tests\queue_retry_smoke.py
 .\.venv\Scripts\python.exe tests\folder_smoke.py
 .\.venv\Scripts\python.exe tests\supervisor_range_smoke.py
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe -m playwright install chromium
+.\.venv\Scripts\python.exe tests\discovery_smoke.py
 .\.venv\Scripts\python.exe tests\browser_smoke.py
 ```
 
-FFmpeg/FFprobe oraz aria2 muszą być dostępne w PATH dla testów transferu. Test przeglądarkowy 0.3.1 korzysta z osobnego portu, tymczasowej kopii rozszerzenia i profilu, nie ingeruje w zwykłą kolejkę.
+FFmpeg/FFprobe oraz aria2 muszą być dostępne w PATH dla testów transferu. Test przeglądarkowy korzysta z osobnego portu, tymczasowej kopii rozszerzenia i profilu, nie ingeruje w zwykłą kolejkę.
 
 ## Zakres weryfikacji
 
@@ -37,7 +44,7 @@ Testy nie gwarantują obsługi wszystkich zewnętrznych witryn. Wynik wyboru jak
 - `collision_smoke.py`: realne neutralne MP4 z lokalnego serwera; identyczne wersje zastępowane, różne rozdzielczości numerowane.
 - `node tests/test_queue_metrics.js`: suma prędkości, szacowanie czasu kolejki, odrzucanie nieaktualnych pomiarów, brak rozmiaru, finalizacja.
 
-Wynik: 27/27 test?w jednostkowych PASS; testy JS widoku i ETA, collision_smoke, supervisor_range_smoke oraz browser_smoke PASS. Dodatkowy test neutralnych plik?w w tymczasowym katalogu na dysku docelowym: PASS.
+Wynik: 27/27 testów jednostkowych PASS; testy JS widoku i ETA, collision_smoke, supervisor_range_smoke oraz browser_smoke PASS. Dodatkowy test neutralnych plików w tymczasowym katalogu na dysku docelowym: PASS.
 
 ## Regresja 0.3.3
 - `test_extraction_diagnostics.py`: warianty o znanej rozdzielczości i brakującym kodeku; limit 1440p i wykluczenie DRM/audio-only; osobne komunikaty HTTP 403, 404, problemu wymiarów i 503. Testy wykorzystują neutralne symulowane metadane.
@@ -48,7 +55,7 @@ Wynik: 34/34 testy jednostkowe PASS; queue_retry_smoke, collision_smoke, supervi
 - `test_workdirs.py`: atrybuty Hidden/System, usuwanie katalogu zakończonego zadania i pustego nadrzędnego, zachowanie zadań odroczonych/aktywnych, kontrola ścieżki i sprzątanie starego pliku blokady.
 - `folder_smoke.py`: automatyczne utworzenie wielopoziomowej ścieżki wpisanej ręcznie, potwierdzenie nowego katalogu, historia i zachowanie ścieżek wcześniejszych zleceń.
 
-Wynik: 38/38 test?w jednostkowych PASS; testy JS widoku i ETA, folder_smoke, queue_retry_smoke, collision_smoke, supervisor_range_smoke oraz browser_smoke PASS. Test atrybut?w i usuni?cia katalog?w w wydzielonej, tymczasowej lokalizacji na docelowym dysku r?wnie? PASS.
+Wynik: 38/38 testów jednostkowych PASS; testy JS widoku i ETA, folder_smoke, queue_retry_smoke, collision_smoke, supervisor_range_smoke oraz browser_smoke PASS. Test atrybutów i usunięcia katalogów w wydzielonej, tymczasowej lokalizacji na docelowym dysku również PASS.
 
 
 ## Regresja 0.3.5
