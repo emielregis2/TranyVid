@@ -38,3 +38,8 @@ Testy nie gwarantują obsługi wszystkich zewnętrznych witryn. Wynik wyboru jak
 - `node tests/test_queue_metrics.js`: suma prędkości, szacowanie czasu kolejki, odrzucanie nieaktualnych pomiarów, brak rozmiaru, finalizacja.
 
 Wynik: 27/27 test?w jednostkowych PASS; testy JS widoku i ETA, collision_smoke, supervisor_range_smoke oraz browser_smoke PASS. Dodatkowy test neutralnych plik?w w tymczasowym katalogu na dysku docelowym: PASS.
+
+## Regresja 0.3.3
+- `test_extraction_diagnostics.py`: warianty o znanej rozdzielczości i brakującym kodeku; limit 1440p i wykluczenie DRM/audio-only; osobne komunikaty HTTP 403, 404, problemu wymiarów i 503. Testy wykorzystują neutralne symulowane metadane.
+
+Wynik: 34/34 testy jednostkowe PASS; queue_retry_smoke, collision_smoke, supervisor_range_smoke oraz browser_smoke PASS.

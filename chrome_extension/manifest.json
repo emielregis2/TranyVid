@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TranyVid — Video Manager",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Lokalny menedżer pobierania dostępnych materiałów wideo.",
   "permissions": [
     "activeTab",

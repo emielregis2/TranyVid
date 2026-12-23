@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 0.3.3 — poprawa rozpoznawania jakości i diagnostyki
+- Wideo z rozpoznaną wysokością i kontenerem nie jest odrzucane wyłącznie z powodu niewypełnionego pola kodeka; strumienie jawnie audio-only, DRM i rozdzielczości ponad limit pozostają wykluczone.
+- Rozróżnienie przyczyn błędów ekstraktora, braku wymiarów, DRM, limitu jakości, odpowiedzi HTTP i przejściowych problemów sieciowych; bez ponawiania odmów dostępu w innym downloaderze.
+
 ## 0.3.2 — kolizje plików i orientacyjny czas kolejki
 - Tylko istniejący MP4 o tej samej nazwie, rozmiarze i identycznej zawartości jest zastępowany atomowo. Każda różnica oznacza numerowany plik. Blokada między procesami podczas publikacji.
 - Podsumowanie kolejki pokazuje sumę aktualnych prędkości, przybliżony czas do końca i przewidywaną godzinę. Rozmiary nieznanych zadań szacowane na podstawie zaobserwowanych transferów; po zatrzymaniu lub przy braku danych ETA nie jest wyliczane.

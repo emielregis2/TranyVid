@@ -1,6 +1,6 @@
 # TranyVid — Video Manager
 
-**Wersja 0.3.2** · Windows 11 / Chrome / Python 3.12
+**Wersja 0.3.3** · Windows 11 / Chrome / Python 3.12
 
 Uniwersalny, lokalny menedżer materiałów wideo: rozszerzenie Chrome MV3 oraz niezależny silnik Python. Przeznaczony do zapisu materiałów, do których użytkownik ma uprawnienia. Nie obchodzi DRM ani kontroli dostępu.
 
@@ -36,7 +36,7 @@ Więcej: [architektura](docs/ARCHITEKTURA.md), [wyniki i instrukcje testów](doc
 
 ## Ograniczenia
 
-Wykrywanie rekomendacji jest heurystyczne, nie rekurencyjne; dynamiczne strony, strumienie wymagające sesji, DRM i ograniczenia po stronie serwera mogą nie być obsługiwane. Skuteczność segmentacji i wznawiania zależy od protokołu, serwera i poprawności zapisanych fragmentów. Szacowany czas kolejki bazuje na próbkach rozmiarów aktywnych transferów, łącznej zmierzonej prędkości i ostatnich obserwacjach; rozmiary oczekujących filmów nie są znane, a czas analizy i konwersji może wydłużyć przewidywany koniec. Nieznana jakość, której nie udało się potwierdzić, nie jest pobierana. Źródła bez dostępnego audio mogą dać niemy plik. Silnik uruchamia się ręcznie, nie przy każdym logowaniu do Windows.
+Wykrywanie rekomendacji jest heurystyczne, nie rekurencyjne; dynamiczne strony, strumienie wymagające sesji, DRM i ograniczenia po stronie serwera mogą nie być obsługiwane. Skuteczność segmentacji i wznawiania zależy od protokołu, serwera i poprawności zapisanych fragmentów. Szacowany czas kolejki bazuje na próbkach rozmiarów aktywnych transferów, łącznej zmierzonej prędkości i ostatnich obserwacjach; rozmiary oczekujących filmów nie są znane, a czas analizy i konwersji może wydłużyć przewidywany koniec. Nieznana jakość, której nie udało się potwierdzić, nie jest pobierana; brak samej nazwy kodeka nie wyklucza wariantu z rozpoznaną wysokością i kontenerem. Komunikaty rozróżniają brak metadanych, odmowę dostępu, DRM, limit jakości i przejściowe problemy serwera. Źródła bez dostępnego audio mogą dać niemy plik. Silnik uruchamia się ręcznie, nie przy każdym logowaniu do Windows.
 
 ## Testy
 

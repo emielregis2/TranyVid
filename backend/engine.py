@@ -11,8 +11,8 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
-from quality import choose_format, selector, MAX_HEIGHT, source_mp4, number
-from transfer_policy import RetryableTransfer, retryable_error
+from quality import choose_format, selector, MAX_HEIGHT, source_mp4, number, eligible_video, video_evidence, VIDEO_EXTENSIONS
+from transfer_policy import RetryableTransfer, retryable_error, http_status, permanent_access_error
 
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -180,11 +180,39 @@ def common_opts():
             "fragment_retries": 4, "skip_unavailable_fragments": False,
             "continuedl": True, "allow_unplayable_formats": False}
 
+def format_failure(formats):
+    if not formats:return "Ekstraktor nie zwrócił wariantów"
+    usable=[f for f in formats if not f.get("has_drm")]
+    videos=[f for f in usable if video_evidence(f)]
+    if not usable or (not videos and any(f.get("has_drm") and video_evidence(f) for f in formats)):
+        return "Rozpoznano wyłącznie warianty obrazu oznaczone jako DRM"
+    if videos and all(number(f.get("height"))>MAX_HEIGHT for f in videos):
+        return "Rozpoznane warianty obrazu przekraczają limit 1440p"
+    if any(f.get("vcodec")!="none" and not number(f.get("height"))
+           and (f.get("vcodec") or str(f.get("ext") or "").lower() in VIDEO_EXTENSIONS) for f in usable):
+        return "Ekstraktor nie podał rozdzielczości; nie udało się jej potwierdzić"
+    if not videos:return "Ekstraktor nie rozpoznał strumienia obrazu"
+    return "Nie znaleziono wariantu spełniającego wymagania jakości"
+
+def extraction_failure(exc):
+    code=http_status(exc)
+    if code in (401,403,451):
+        return f"Serwer odmówił dostępu do materiału (HTTP {code})"
+    if code in (404,410):
+        return f"Adres materiału jest niedostępny (HTTP {code})"
+    if retryable_error(exc):
+        return f"Tymczasowy problem serwera (HTTP {code})" if code else "Tymczasowy błąd połączenia lub analizy"
+    message=str(exc).lower()
+    if "unsupported url" in message:return "Ekstraktor nie obsługuje tego adresu"
+    if "drm" in message:return "Ekstraktor zgłosił zabezpieczenie DRM"
+    if code:return f"Ekstraktor nie pobrał metadanych (HTTP {code})"
+    return "Ekstraktor nie odczytał metadanych materiału ("+type(exc).__name__+")"
+
 def resolve(urls, segments=8):
     import yt_dlp
     found = []
-    errors = 0
-    transient=False
+    failures=[]
+    transient=[]
     for url in urls:
         if not valid_url(url):
             continue
@@ -192,12 +220,13 @@ def resolve(urls, segments=8):
             with yt_dlp.YoutubeDL(common_opts()) as ydl:
                 info = ydl.extract_info(url, download=False)
             if not info or info.get("_type") in ("playlist", "multi_video") or info.get("is_live"):
+                failures.append("Adres nie wskazuje pojedynczego dostępnego nagrania")
                 continue
             formats = info.get("formats") or [info]
-            # Probe unknown dimensions only for direct HTTP media, never for DRM.
+            # Probe unlabelled direct video dimensions, never DRM or explicitly audio-only.
             for f in formats:
-                if not f.get("height") and not f.get("has_drm") and f.get("protocol") in ("http", "https") and valid_url(f.get("url")):
-                    if f.get("vcodec") != "none" and f.get("ext") in ("mp4", "ts", "webm", "mov", "mkv"):
+                if not number(f.get("height")) and not f.get("has_drm") and f.get("protocol") in ("http", "https") and valid_url(f.get("url")):
+                    if f.get("vcodec") != "none" and f.get("ext") in VIDEO_EXTENSIONS:
                         try:
                             height, _ = probe(f["url"])
                             f["height"] = height
@@ -208,13 +237,19 @@ def resolve(urls, segments=8):
             chosen = choose_format(formats)
             if chosen:
                 found.append((chosen[2], url, info, chosen))
+            else:
+                failures.append(format_failure(formats))
         except Exception as exc:
-            errors += 1
-            transient=transient or retryable_error(exc)
+            detail=extraction_failure(exc)
+            if retryable_error(exc):transient.append(detail)
+            else:failures.append(detail)
     if not found:
         if transient:
-            raise RetryableTransfer("Tymczasowa niedostępność źródła lub ograniczenie transferu")
-        raise ValueError("Brak dostępnego, niezabezpieczonego wariantu o potwierdzonej jakości do 1440p")
+            raise RetryableTransfer(transient[0])
+        if failures:
+            # Distinct causes from aliases are useful, without disclosing raw URLs.
+            raise ValueError("; ".join(dict.fromkeys(failures))[:230])
+        raise ValueError("Brak prawidłowych adresów materiału")
     _, url, info, chosen = max(found, key=lambda item: item[0])
     return url, info, chosen
 
@@ -263,8 +298,7 @@ def transfer(job, update, canceled, activity=None, selection=None):
         container="MP4" if source_mp4(selected) else str(selected.get("ext") or "strumień").upper()
         if str(selected.get("protocol","")).startswith("m3u8"):container="HLS → MP4"
         elif container!="MP4":container+=" → MP4"
-        possible=sorted({int(number(f.get("height"))) for f in formats if not f.get("has_drm")
-                    and f.get("vcodec") not in (None,"none") and 0<number(f.get("height"))<=MAX_HEIGHT},reverse=True)
+        possible=sorted({int(number(f.get("height"))) for f in formats if eligible_video(f)},reverse=True)
         fingerprint={"id":str(selected.get("format_id")),"height":height,
                      "ext":selected.get("ext"),"vcodec":selected.get("vcodec"),
                      "audio":str(sound.get("format_id")) if sound else None,
@@ -304,8 +338,8 @@ def transfer(job, update, canceled, activity=None, selection=None):
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.download([url])
-    except Exception:
-        if not aria or canceled():
+    except Exception as exc:
+        if not aria or canceled() or permanent_access_error(exc):
             raise
         # Server or external downloader declined the transfer; use native downloader.
         opts.pop("external_downloader", None)
