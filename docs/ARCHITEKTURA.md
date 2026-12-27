@@ -1,4 +1,4 @@
-# Architektura TranyVid 0.3.8
+# Architektura TranyVid 0.3.9
 
 ## 1. Przepływ danych
 
@@ -53,7 +53,7 @@ SQLite w %LOCALAPPDATA%\TranyVid\queue.sqlite3:
 - host_limits — czasowe limity obciążenia hostów;
 - completion_batches — skład zleceń, stan końcowy, potwierdzenie alertu.
 
-Każde zadanie zachowuje katalog i segmentację w chwili zlecenia. Unikalny indeks zadań nieukończonych zapobiega zleceniu dwóch aktywnych prób dla tego samego zestawu adresów i katalogu. Zakończone wpisy pozostają w historii. Weryfikacja duplikatu przegląda odpowiadające rekordy i sprawdza, czy plik wynikowy nadal istnieje jako niepusty MP4 w katalogu docelowym. Jeżeli nie można potwierdzić jego obecności, tworzy nowe zadanie. Reset statystyki ustawia znacznik wyłączenia zakończonych rekordów z licznika, bez ich usuwania.
+Segmentacja jest przypisywana w chwili zlecenia. Zmiana aktywnego katalogu i przekierowanie nierozpoczętych zadań są zapisywane w jednej transakcji pod blokadą planisty. Zadania rozpoczęte, odroczone, z danymi roboczymi lub w konflikcie unikalności zachowują stary katalog. Trwała flaga pauzy jest sprawdzana przy każdym przydziale; pozostawia aktywne transfery do bezpiecznego dokończenia. Licznik pominięć istniejących plików jest aktualizowany w transakcji zapisu zlecenia i resetowany razem z licznikiem sukcesów. Unikalny indeks zadań nieukończonych zapobiega zleceniu dwóch aktywnych prób dla tego samego zestawu adresów i katalogu. Zakończone wpisy pozostają w historii. Weryfikacja duplikatu przegląda odpowiadające rekordy i sprawdza, czy plik wynikowy nadal istnieje jako niepusty MP4 w katalogu docelowym. Jeżeli nie można potwierdzić jego obecności, tworzy nowe zadanie. Reset statystyki ustawia znacznik wyłączenia zakończonych rekordów z licznika, bez ich usuwania.
 
 Katalog roboczy .tranyvid jest zarządzany w obrębie folderu docelowego i ma atrybuty Hidden/System w Windows. Zadania aktywne/odroczone zachowują fragmenty. Po stanie końcowym aplikacja sprząta swój katalog zadania i pusty folder nadrzędny. Publikacja synchronizowana jest pomiędzy procesami.
 

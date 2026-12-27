@@ -20,7 +20,7 @@ from supervisor import supervise
 from transfer_policy import RetryableTransfer, retry_plan, MAX_ATTEMPTS
 from urllib.parse import urlsplit
 from quality import source_mp4
-from workdirs import clear_job_workspace, reconcile_workdirs, TERMINAL
+from workdirs import clear_job_workspace, reconcile_workdirs, checked_workdir, TERMINAL
 
 PORT = 18745
 DATA = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "TranyVid"
@@ -113,8 +113,14 @@ def init():
         db.execute("UPDATE jobs SET status='oczekuje', speed_bps=0, detail='Wznowienie po restarcie' WHERE status IN ('analiza','pobieranie','konwersja')")
         for row in db.execute("SELECT id,urls FROM jobs WHERE host=''").fetchall():
             db.execute("UPDATE jobs SET host=? WHERE id=?",(host_for(json.loads(row["urls"])),row["id"]))
-        for k,v in {"folder":str(Path.home() / "Downloads"),"segments":8,"parallel":3,"recent":[]}.items():
+        for k,v in {"folder":str(Path.home() / "Downloads"),"segments":8,"parallel":3,"recent":[],
+                    "paused":False,"skipped_completed_count":0}.items():
             db.execute("INSERT OR IGNORE INTO settings VALUES (?,?)",(k,json.dumps(v)))
+        # A previous operational pause used parallel=0. Preserve the paused state
+        # while restoring a valid performance setting for the new controls.
+        if json.loads(db.execute("SELECT value FROM settings WHERE key='parallel'").fetchone()[0])==0:
+            db.execute("UPDATE settings SET value='3' WHERE key='parallel'")
+            db.execute("UPDATE settings SET value='true' WHERE key='paused'")
 
 def settings():
     with connect() as db:
@@ -153,6 +159,42 @@ def settings_view():
         data["picker"]=dict(PICKER_STATUS)
         return data
 
+def redirect_waiting(db, folder):
+    """Retarget only pristine, never-started waiting jobs under the scheduler lock."""
+    moved=protected=conflicts=0
+    rows=db.execute("""SELECT id,folder,urls,status,attempts,started_at,bytes_downloaded
+        FROM jobs WHERE status IN ('oczekuje','odroczono','analiza','pobieranie','konwersja')
+        ORDER BY created,id""").fetchall()
+    for row in rows:
+        if same_folder(row["folder"],folder):continue
+        jid=row["id"]
+        if (row["status"]!="oczekuje" or jid in ACTIVE or row["attempts"]
+                or row["started_at"] is not None or row["bytes_downloaded"]):
+            protected+=1
+            continue
+        try:
+            _,work=checked_workdir(row["folder"],jid)
+            # Even an unexpected leftover workspace is safer to leave untouched.
+            try:work.lstat()
+            except FileNotFoundError:pass
+            else:
+                protected+=1
+                continue
+        except (OSError,ValueError,RuntimeError):
+            protected+=1
+            continue
+        duplicates=db.execute("SELECT folder FROM jobs WHERE urls=? AND id!=? AND status!='gotowe'",
+                              (row["urls"],jid)).fetchall()
+        if any(same_folder(other["folder"],folder) for other in duplicates):
+            # Preserve both existing tasks, rather than silently deleting a job
+            # or invalidating the completion batch that refers to its ID.
+            conflicts+=1
+            continue
+        db.execute("UPDATE jobs SET folder=?,updated_at=? WHERE id=?",(folder,time.time(),jid))
+        moved+=1
+    return {"folder":folder,"moved":moved,"protected":protected,"conflicts":conflicts,"at":time.time()}
+
+
 def save_settings(payload):
     if not isinstance(payload,dict):
         raise ValueError("Nieprawidłowe ustawienia")
@@ -189,9 +231,20 @@ def save_settings(payload):
                 raise ValueError("Nieprawidłowa liczba transferów")
             updates["parallel"]=parallel
         with connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if "folder" in updates and not same_folder(current["folder"],updates["folder"]):
+                updates["last_folder_change"]=redirect_waiting(db,updates["folder"])
             for k,v in updates.items():
                 db.execute("INSERT OR REPLACE INTO settings VALUES (?,?)",(k,json.dumps(v)))
         return dict(settings_view(),folder_created=folder_created)
+
+
+def set_queue_paused(payload):
+    if not isinstance(payload,dict) or set(payload)!={"paused"} or not isinstance(payload["paused"],bool):
+        raise ValueError("Nieprawidłowe żądanie pauzy")
+    with LOCK, connect() as db:
+        db.execute("INSERT OR REPLACE INTO settings VALUES ('paused',?)",(json.dumps(payload["paused"]),))
+    return queue_summary()
 
 def list_jobs(include_completed=True):
     with connect() as db:
@@ -252,6 +305,8 @@ def completed_file_present(result, folder):
 def queue_summary():
     with connect() as db:
         db.execute("BEGIN")
+        flags={r["key"]:json.loads(r["value"]) for r in db.execute(
+            "SELECT key,value FROM settings WHERE key IN ('paused','skipped_completed_count')")}
         last=db.execute("SELECT value FROM settings WHERE key='last_enqueue'").fetchone()
         last_batch=json.loads(last[0]) if last else None
         if last_batch and last_batch.get("batch_id"):
@@ -268,6 +323,8 @@ def queue_summary():
                 "errors":counts.get("błąd",0),"canceled":counts.get("anulowano",0),
                 "last_completed":done.get("latest"),"unknown_completed":done.get("unknown",0),
                 "counter_reset_supported":True,"redownload_supported":True,
+                "pause_supported":True,"paused":bool(flags.get("paused",False)),
+                "skipped_completed":int(flags.get("skipped_completed_count",0)),
                 "last_enqueue":last_batch}
 
 def reset_queue_counter():
@@ -276,6 +333,7 @@ def reset_queue_counter():
     with LOCK, connect() as db:
         db.execute("UPDATE jobs SET counter_hidden=1 WHERE status='gotowe' AND counter_hidden=0")
         db.execute("DELETE FROM settings WHERE key='last_enqueue'")
+        db.execute("INSERT OR REPLACE INTO settings VALUES ('skipped_completed_count','0')")
     return queue_summary()
 
 def enqueue(items, expected_folder=None, redownload=False):
@@ -331,6 +389,8 @@ def enqueue(items, expected_folder=None, redownload=False):
         db.execute("INSERT INTO completion_batches(id,created,counts,job_ids) VALUES (?,?,?,?)",
                    (batch["batch_id"],batch["at"],json.dumps(batch),json.dumps(tracked)))
         db.execute("INSERT OR REPLACE INTO settings VALUES ('last_enqueue',?)",(json.dumps(batch),))
+        skipped=int(cfg.get("skipped_completed_count",0))+batch["skipped_completed"]
+        db.execute("INSERT OR REPLACE INTO settings VALUES ('skipped_completed_count',?)",(json.dumps(skipped),))
     return dict(batch,folder=folder)
 
 def job_status(jid):
@@ -412,7 +472,9 @@ def claim_jobs(now=None):
     if now is None:now=time.time()
     claimed=[]
     with LOCK,connect() as db:
-        cfg=settings();free=max(0,cfg["parallel"]-len(ACTIVE))
+        cfg=settings()
+        if cfg.get("paused",False):return claimed
+        free=max(0,cfg["parallel"]-len(ACTIVE))
         if not free:return claimed
         # Limits recover after three successes or thirty minutes without a new restriction.
         db.execute("DELETE FROM host_limits WHERE updated<?",(now-1800,))
@@ -598,6 +660,8 @@ class Handler(BaseHTTPRequestHandler):
                 data=enqueue(payload.get("items"),payload.get("expected_folder"),payload.get("redownload",False))
             elif self.path=="/job":
                 data=change_job(payload.get("id"),payload.get("action"))
+            elif self.path=="/queue-pause":
+                data=set_queue_paused(payload)
             elif self.path=="/ack-completion":
                 data=acknowledge_completion(payload.get("id"))
             elif self.path=="/reset-counter":

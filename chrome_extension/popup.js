@@ -14,7 +14,7 @@ async function api(path,body){
   const data=await res.json();if(!res.ok)throw Error(data.error||"Błąd połączenia");return data;
 }
 function setOnline(value){
-  online=value;$("connection").textContent=value?"Połączony":"Offline";$("connection").classList.toggle("online",value);$("connectPanel").hidden=value;syncSelection();updateFolderUI();updateResetUI();updateRedownloadUI();
+  online=value;$("connection").textContent=value?"Połączony":"Offline";$("connection").classList.toggle("online",value);$("connectPanel").hidden=value;syncSelection();updateFolderUI();updateResetUI();updateRedownloadUI();updatePauseUI();
 }
 function updateFolderUI(){
   const picker=cfg?.picker, picking=picker?.state==="open", current=cfg?.folder||"—";
@@ -25,6 +25,13 @@ function updateFolderUI(){
   $("saveSpeed").disabled=!online||speedSaving;
   $("savedFolder").textContent="Zapisany: "+current;
   $("savedFolder").title=current;
+  const change=cfg?.last_folder_change, box=$("folderChange");
+  box.hidden=!change||change.folder!==cfg?.folder;
+  if(!box.hidden){
+    const parts=["Przekierowano: "+change.moved,"W poprzednim katalogu: "+change.protected];
+    if(change.conflicts)parts.push("Konflikty (pozostały w poprzednim): "+change.conflicts);
+    box.textContent=parts.join(" · ");
+  }
   let label="",style="";
   if(picking){label="Wybieranie folderu w oknie Windows…";style="pending";}
   else if(folderSaving){label="Zapisywanie katalogu…";style="pending";}
@@ -77,7 +84,7 @@ async function saveFolder(){
   try{
     const saved=await api("/settings",{folder:$("folder").value});
     renderSettings(saved,{forceFolder:true});
-    msg(saved.folder_created?"Aktywny katalog zapisany. Utworzono nowy katalog.":"Aktywny katalog zapisany. Dotychczasowa kolejka bez zmian.");return true;
+    msg(saved.folder_created?"Utworzono i zapisano katalog docelowy.":"Aktywny katalog zapisany. Nierozpoczęte zadania przekierowano; rozpoczęte zachowują swój katalog.");await refreshJobs();return true;
   }catch(e){folderDirty=true;folderError=e.message;msg(e.message,true);return false;}
   finally{folderSaving=false;settingsGeneration++;updateFolderUI();syncSelection();}
 }
@@ -140,12 +147,20 @@ async function scan(){
   }catch(e){$("scanStatus").textContent="Nie można analizować tej karty. Dodaj adres ręcznie.";}
   finally{$("scan").disabled=false;}
 }
-let displayedJobs=[],jobsRefreshing=false,resettingCounter=false,queueGeneration=0,lastSummary=null;
+let displayedJobs=[],jobsRefreshing=false,resettingCounter=false,pausingQueue=false,queueGeneration=0,lastSummary=null;
+function updatePauseUI(){
+  const button=$("pauseQueue"),s=lastSummary;
+  const paused=!!s?.paused;
+  button.disabled=!online||pausingQueue||!s?.pause_supported;
+  button.textContent=pausingQueue?"Zapisywanie…":paused?"Wznów pobieranie":"Wstrzymaj pobieranie";
+  button.classList.toggle("resume",paused);
+  $("pauseStatus").textContent=paused?(s.active?"Pauza — kończenie aktywnych transferów: "+s.active:"Kolejka wstrzymana"):"";
+}
 function updateResetUI(){
   const button=$("resetCounter");
-  button.disabled=!online||resettingCounter||!lastSummary?.counter_reset_supported||!lastSummary?.completed;
+  button.disabled=!online||resettingCounter||!lastSummary?.counter_reset_supported||!(lastSummary?.completed||lastSummary?.skipped_completed);
   button.textContent=resettingCounter?"Zerowanie…":"Resetuj licznik";
-  button.title=online&&lastSummary&&!lastSummary.counter_reset_supported?"Wymagany nowy silnik TranyVid":"Wyzeruj liczbę zakończonych pobrań, zachowując pliki i kolejkę";
+  button.title=online&&lastSummary&&!lastSummary.counter_reset_supported?"Wymagany nowy silnik TranyVid":"Wyzeruj liczniki gotowych i pominiętych, zachowując pliki i kolejkę";
 }
 function localTime(epoch){
   if(!epoch)return "";
@@ -191,7 +206,7 @@ function updateRedownloadUI(){
   if(cb.disabled)cb.checked=false;
 }
 function renderSummary(s){
-  lastSummary=s;updateResetUI();updateRedownloadUI();renderBatch(s.last_enqueue);
+  lastSummary=s;updateResetUI();updateRedownloadUI();updatePauseUI();renderBatch(s.last_enqueue);
   const active=s.active+s.waiting,deferred=s.deferred;
   let title="Kolejka pusta";
   if(s.total){
@@ -201,18 +216,24 @@ function renderSummary(s){
     else if(s.canceled)title="Kolejka zakończona";
     else title="Pobieranie zakończone";
   }
+  if(s.paused)title=s.active?"Wstrzymywanie kolejki":"Kolejka wstrzymana";
   $("queueTitle").textContent=title;
-  $("queueTitle").classList.toggle("success",s.total>0&&!active&&!deferred&&!s.errors);
+  $("queueTitle").classList.toggle("success",s.total>0&&!active&&!deferred&&!s.errors&&!s.paused);
   $("queueCompleted").textContent=s.completed+" / "+s.total+" gotowe";
   $("queueProgress").max=Math.max(1,s.total);$("queueProgress").value=s.completed;
   for(const [id,key] of [["queueActive","active"],["queueWaiting","waiting"],["queueDeferred","deferred"],["queueErrors","errors"],["queueCanceled","canceled"]])
     $(id).textContent=s[key];
+  $("queueSkipped").textContent=s.skipped_completed??"—";
   const metric=estimateQueueMetrics(displayedJobs,s,queueMetricsState);
   $("queueSpeed").textContent=metric.speed>=1e6?(metric.speed/1e6).toLocaleString("pl-PL",{minimumFractionDigits:1,maximumFractionDigits:1})+" MB/s":
     (metric.speed/1000).toLocaleString("pl-PL",{maximumFractionDigits:0})+" KB/s";
   $("queueEta").textContent=metric.eta!==null?"~ "+formatQueueDuration(metric.eta):metric.mode==="done"?"—":metric.mode==="finalizing"?"Finalizacja":"Obliczanie…";
   $("queueEtaNote").textContent=metric.eta!==null?"Przewidywany koniec: ok. "+localTime(Date.now()/1000+metric.eta)+" · szacunek rozmiarów i stałej prędkości":
     metric.mode==="waiting"?"Brak aktywnego transferu — oczekiwanie na dane.":metric.mode==="estimating"?"Szacunek pojawi się po zebraniu danych o rozmiarze.":"";
+  if(s.paused){
+    $("queueEta").textContent="Wstrzymano";
+    $("queueEtaNote").textContent=s.active?"Aktywne transfery kończą się bezpiecznie. Nowe nie są uruchamiane.":"Wznów kolejkę, aby kontynuować pobieranie.";
+  }
   $("queueLast").textContent=s.last_completed?"Ostatnie zakończenie: "+localTime(s.last_completed)+(s.unknown_completed?" · starsze bez zapisanej godziny":""):
     (s.unknown_completed?"Godzina zakończenia starszych zadań nie została zapisana.":"Ostatnie zakończenie: —");
 }
@@ -278,7 +299,7 @@ function renderJobs(){
   list.scrollTop=scroll;
 }
 async function refreshJobs(){
-  if(!online||jobsRefreshing||resettingCounter)return;
+  if(!online||jobsRefreshing||resettingCounter||pausingQueue)return;
   jobsRefreshing=true;
   const generation=queueGeneration;
   try{
@@ -289,14 +310,24 @@ async function refreshJobs(){
   finally{jobsRefreshing=false;}
 }
 $("resetCounter").onclick=async()=>{
-  if(!online||resettingCounter||!lastSummary?.counter_reset_supported||!lastSummary?.completed)return;
-  if(!window.confirm("Wyzerować licznik zakończonych pobrań? Pliki, historia, błędy i bieżące zadania pozostaną bez zmian."))return;
+  if(!online||resettingCounter||!lastSummary?.counter_reset_supported||!(lastSummary?.completed||lastSummary?.skipped_completed))return;
+  if(!window.confirm("Wyzerować liczniki zakończonych i pominiętych? Pliki, historia, błędy i bieżące zadania pozostaną bez zmian."))return;
   resettingCounter=true;queueGeneration++;updateResetUI();
   try{
     renderSummary(await api("/reset-counter",{}));
-    msg("Licznik zakończonych pobrań został zresetowany.");
+    msg("Liczniki zakończonych i pominiętych zostały zresetowane.");
   }catch(e){msg(e.message,true);}
   finally{resettingCounter=false;updateResetUI();await refreshJobs();}
+};
+$("pauseQueue").onclick=async()=>{
+  if(!online||pausingQueue||!lastSummary?.pause_supported)return;
+  const paused=!lastSummary.paused;
+  pausingQueue=true;queueGeneration++;updatePauseUI();
+  try{
+    renderSummary(await api("/queue-pause",{paused}));
+    msg(paused?"Nie uruchamiam nowych pobrań. Aktywne transfery bezpiecznie się zakończą.":"Pobieranie wznowione.");
+  }catch(e){msg(e.message,true);}
+  finally{pausingQueue=false;updatePauseUI();await refreshJobs();}
 };
 $("jobFilter").onchange=renderJobs;
 $("connect").onclick=async()=>{token=$("token").value.trim();await locals.set({token});await connect();};

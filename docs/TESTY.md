@@ -1,6 +1,8 @@
-# Testy TranyVid — stan 0.3.8 i historia regresji
+# Testy TranyVid — stan 0.3.9 i historia regresji
 
-**Ostatnia zweryfikowana wersja:** 0.3.8. Wynik: 41/41 testów jednostkowych, testy JavaScript widoku kolejki, ETA i powiadomień, discovery_smoke oraz pełny browser_smoke PASS. Test 1080p MP4 kontra 1440p TS wykonany w 0.3.7 potwierdził zapis MP4 1440p; mechanizm wyboru jakości nie był zmieniany w 0.3.8.
+**Wersja 0.3.9:** 44/44 testy jednostkowe, folder_smoke i cztery testy JavaScript PASS (także nowy test pauzy, licznika i ETA). Nie przeprowadzano ponownego pełnego testu rzeczywistego pobierania w 0.3.9; zmiana dotyczy planisty, statystyk i katalogu.
+
+**Poprzednia zweryfikowana wersja:** 0.3.8. Wynik: 41/41 testów jednostkowych, testy JavaScript widoku kolejki, ETA i powiadomień, discovery_smoke oraz pełny browser_smoke PASS. Test 1080p MP4 kontra 1440p TS wykonany w 0.3.7 potwierdził zapis MP4 1440p; mechanizm wyboru jakości nie był zmieniany w 0.3.8.
 
 Poniższe wyniki wcześniejszych wersji zachowano historycznie; nie opisują one każdorazowo najnowszego zachowania programu.
 

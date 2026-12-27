@@ -1,5 +1,11 @@
 # Historia zmian
 
+## 0.3.9 — pauza, zmiana katalogu i licznik pominiętych
+- Wstrzymaj/Wznów w panelu: trwała flaga w SQLite, niezależna od limitu transferów. Aktywne pobrania dokańczają się bezpiecznie, nowe i odroczone nie startują podczas pauzy. Migracja dawnego operacyjnego limitu 0 zachowuje pauzę i przywraca limit 3.
+- Zmiana aktywnego katalogu (także wybór oknem Windows lub z historii) atomowo przekierowuje nierozpoczęte zadania oczekujące. Aktywne, odroczone, wcześniej rozpoczęte oraz posiadające pliki robocze pozostają w poprzednim folderze. Konflikty z istniejącymi zadaniami są jawnie raportowane, bez usuwania zadań. Panel pokazuje wynik przekierowania.
+- Nowy licznik „Już pobrane” sumuje pominięte zgłoszenia, których wcześniej zapisany niepusty MP4 jest nadal obecny. Oddzielny od fizycznych pobrań i pozostałych przyczyn pominięcia. Zaczyna się od zera przy aktualizacji, trwa między restartami i zeruje się razem z licznikiem zakończonych.
+- Dodano testy regresji pauzy, migracji, przekierowania, konfliktów, zapisu roboczego i licznika.
+
 ## Dokumentacja po wydaniu 0.3.8
 - Dodano instrukcję instalacji na innym komputerze, aktualizacji, diagnostyki i przewodnik użytkownika; uaktualniono opis architektury oraz punkt wejścia do testów. Bez zmian w logice i wersji pakietu.
 

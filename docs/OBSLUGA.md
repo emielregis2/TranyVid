@@ -1,4 +1,4 @@
-# Przewodnik użytkownika TranyVid 0.3.8
+# Przewodnik użytkownika TranyVid 0.3.9
 
 ## 1. Wybór materiałów
 
@@ -29,7 +29,7 @@ Nie ma sztucznego zwiększania rozdzielczości. FFmpeg próbuje najpierw zmieni�
 
 Pole „Aktywny katalog” przyjmuje pełną ścieżkę. Wpisz ją i zatwierdź Enterem lub przyciskiem „Zapisz”. Brakujący folder zostanie utworzony, o ile istnieje dysk i masz prawa zapisu. Alternatywnie użyj „Wybierz…” lub historii ostatnich katalogów.
 
-Zmiana aktywnego katalogu działa tylko dla nowych zleceń. Wcześniej dodane zadania zachowują swój katalog i ustawioną liczbę segmentów. Przed dodaniem do kolejki program sprawdza aktualny zapis ustawień.
+Zmiana aktywnego katalogu natychmiast przekierowuje wszystkie oczekujące, jeszcze nierozpoczęte zadania. Aktywne, odroczone, wcześniej rozpoczęte i mające pliki robocze dokończą się w swoim dotychczasowym katalogu. Program pokazuje liczbę przekierowanych i zachowanych zadań. Jeśli w nowym katalogu istnieje już nieukończone zadanie z tym samym zestawem linków, konflikt jest raportowany, a wcześniejsze zadanie pozostaje w starym katalogu — nic nie jest usuwane. Nowo dodawane linki korzystają z aktualnego folderu. Przed dodaniem do kolejki program sprawdza aktualny zapis ustawień.
 
 Gotowe pliki dostają czytelne nazwy. Jeśli plik MP4 o tej samej nazwie, rozmiarze i identycznej zawartości już istnieje, silnik może go atomowo zastąpić. Jeśli zawartość jest inna, powstaje nowa nazwa z sufiksem _1, _2 itd. Publikacja jest synchronizowana przy pobieraniu równoległym.
 
@@ -61,11 +61,14 @@ Historia jest lokalna, w SQLite. Reset licznika nie usuwa jej ani gotowych plik�
 | Odroczone | Zadania oczekujące na automatyczne ponowienie |
 | Błędy | Zadania końcowo nieudane |
 | Anulowane | Zadania zatrzymane przez użytkownika |
+| Już pobrane | Liczba pominiętych zgłoszeń, dla których wcześniejszy plik nadal istnieje, od aktualizacji lub ostatniego resetu; nie jest częścią fizycznych pobrań |
 | Gotowe | Ukończone zadania liczone od ostatniego resetu względem aktualnej sumy |
 
 Panel pokazuje łączną mierzoną prędkość, szacunek czasu pozostałego do końca i ostatnie zakończenie. Szacunek nie jest gwarancją — zależy od rozmiarów plików, stanu serwera, analizy, opóźnień i konwersji. Ukończone pozycje znikają z listy roboczej, ale zachowują się w historii.
 
-„Resetuj licznik” po potwierdzeniu wyłącza wcześniejsze sukcesy ze statystyki. Nie usuwa historii, gotowych plików, błędów ani innych zadań.
+„Wstrzymaj pobieranie” blokuje uruchamianie kolejnych zadań i pozwala aktywnym transferom się zakończyć. W trakcie pauzy można dodawać zadania lub zmienić katalog. Pauza zachowuje się po zamknięciu panelu i restarcie silnika, a „Wznów pobieranie” uruchamia planistę z dotychczasową wydajnością. Nie jest to anulowanie zadań.
+
+„Resetuj licznik” po potwierdzeniu wyłącza wcześniejsze sukcesy ze statystyki i zeruje licznik „Już pobrane”. Nie usuwa historii, gotowych plików, błędów ani innych zadań.
 
 Błędy są wyróżnione. Użyj „Ponów od początku”, aby odtworzyć próbę, lub „Zapomnij”, aby usunąć wpis błędu/anulowania i jego pliki robocze. „Anuluj” zatrzymuje dane aktywne/oczekujące zadanie. Ukończony plik nie jest usuwany przez te operacje.
 

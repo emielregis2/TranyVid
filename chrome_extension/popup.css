@@ -48,10 +48,12 @@ details{border-top:1px solid var(--line);padding-top:7px}summary{cursor:pointer;
 .queueOverview{margin:12px 12px 0;padding:12px;border:1px solid var(--line);border-radius:11px;background:var(--panel);display:grid;gap:7px}
 .queueOverview strong{font-size:13px;font-weight:650}.queueOverview .success,#queueCompleted{color:var(--accent)}
 .queueOverview progress{width:100%;height:8px;accent-color:var(--accent)}
-.queueStats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.queueStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
 .queueStats>div{background:#131b25;border-radius:6px;padding:5px;text-align:center;min-width:0}
 .queueStats b{display:block;font-size:16px;font-variant-numeric:tabular-nums}.queueStats span{color:var(--muted);font-size:10px}
-.queueStats>div:nth-child(3) b{color:#e9bc72}.queueStats>div:nth-child(4) b{color:#ffb1ad}
+.queueStats>div:nth-child(3) b{color:#e9bc72}.queueStats>div:nth-child(4) b{color:#ffb1ad}.queueStats>div:nth-child(6) b{color:var(--accent)}
+@media(min-width:650px){.expanded .queueStats{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.queueControl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.queueControl button{flex:none}.queueControl .muted{flex:1;min-width:110px}.queueControl button.resume{background:#173830;color:#8ce5d2;border-color:#246b59}
 .jobStatus{padding:3px 6px;border-radius:10px;background:#243244;white-space:nowrap;flex:none}
 .jobStatus.done,.jobTime.done{color:#8ce5d2}.jobStatus.deferred,.jobTime.deferred{color:#e9bc72}.jobStatus.failed{color:#ffb1ad}
 .jobTime{font-weight:550;font-variant-numeric:tabular-nums}

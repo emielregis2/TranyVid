@@ -1,4 +1,4 @@
-# Instalacja TranyVid 0.3.8 na innym komputerze
+# Instalacja TranyVid 0.3.9 na innym komputerze
 
 ## 1. Obsługiwane środowisko
 
@@ -18,14 +18,14 @@ Windows 11 i Chrome są konfiguracją zweryfikowaną. Inne przeglądarki oparte 
 
 ## 2. Pobranie kodu
 
-Z repozytorium [TranyVid](https://github.com/emielregis2/TranyVid) pobierz archiwum kodu lub sklonuj repozytorium, jeżeli masz dostęp. Dla instalacji udokumentowanej w tym pliku wybierz wydanie `v0.3.8`; bieżąca dokumentacja może być nowsza niż sam tag.
+Z repozytorium [TranyVid](https://github.com/emielregis2/TranyVid) pobierz archiwum kodu lub sklonuj repozytorium, jeżeli masz dostęp. Dla instalacji udokumentowanej w tym pliku wybierz wydanie `v0.3.9`; bieżąca dokumentacja może być nowsza niż sam tag.
 
 Git (w PowerShell):
 
 ```powershell
 git clone https://github.com/emielregis2/TranyVid.git
 Set-Location TranyVid
-git checkout v0.3.8
+git checkout v0.3.9
 ```
 
 Alternatywa: pobierz ZIP z kodem, rozpakuj do stałego katalogu, np. `C:\Tools\TranyVid`. Nie uruchamiaj programu z wnętrza archiwum ZIP ani z katalogu, który zostanie później usunięty. Do instalacji nie kopiuj środowiska .venv z innego komputera.

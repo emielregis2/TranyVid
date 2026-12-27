@@ -35,11 +35,12 @@ def main():
         else:raise AssertionError("Stale active folder was accepted")
         assert app.enqueue([item],expected_folder=b)["folder"]==b
         app.save_settings({"folder":a})
-        assert app.list_jobs()[0]["folder"]==b
+        assert app.list_jobs()[0]["folder"]==a
+        assert app.settings()["last_folder_change"]["moved"]==1
         app.init()
         assert app.settings()["folder"]==a
         assert app.settings()["segments"]==4 and app.settings()["parallel"]==1
-        print("PASS: native-picker value normalized/persisted, speed-only save preserves folder, stale folder rejected, queue snapshot, restart persistence",flush=True)
+        print("PASS: native-picker value normalized/persisted, speed-only save preserves folder, stale folder rejected, queue redirection, restart persistence",flush=True)
 
 if __name__=="__main__":
     main()
