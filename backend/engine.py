@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 from quality import choose_format, selector, MAX_HEIGHT, source_mp4, number, eligible_video, video_evidence, VIDEO_EXTENSIONS
 from transfer_policy import RetryableTransfer, retryable_error, http_status, permanent_access_error
 from workdirs import make_workdir, clear_job_workspace
+from disk_space import peak_budget, disk_error
 
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -258,18 +259,19 @@ def resolve(urls, segments=8):
     _, url, info, chosen = max(found, key=lambda item: item[0])
     return url, info, chosen
 
-def transfer(job, update, canceled, activity=None, selection=None):
+def transfer(job, update, canceled, activity=None, selection=None, disk_check=None):
     import yt_dlp
     directory = Path(job["folder"])
     directory.mkdir(parents=True, exist_ok=True)
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         raise RuntimeError("Brak FFmpeg lub FFprobe w PATH")
-    if shutil.disk_usage(directory).free < 100 * 1024**2:
+    if disk_check is None and shutil.disk_usage(directory).free < 100 * 1024**2:
         raise ValueError("Mniej niż 100 MB wolnego miejsca")
-    work = make_workdir(directory,job["id"])
     update("analiza", 0, "Wybieranie jakości")
     url, info, choice = resolve(job["urls"])
     video, audio, _ = choice
+    if disk_check:disk_check(peak_budget(video,audio,info.get("duration")))
+    work = make_workdir(directory,job["id"])
     height = int(video["height"])
     title = safe_title(job["title"] or info.get("title") or "video")
 
@@ -298,6 +300,7 @@ def transfer(job, update, canceled, activity=None, selection=None):
         if chosen is None:
             raise ValueError("Wariant jakości nie jest już dostępny")
         selected, sound, _=chosen
+        if disk_check:disk_check(peak_budget(selected,sound,ctx.get("duration") or info.get("duration")))
         height=int(selected["height"])
         container="MP4" if source_mp4(selected) else str(selected.get("ext") or "strumień").upper()
         if str(selected.get("protocol","")).startswith("m3u8"):container="HLS → MP4"
@@ -343,7 +346,7 @@ def transfer(job, update, canceled, activity=None, selection=None):
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.download([url])
     except Exception as exc:
-        if not aria or canceled() or permanent_access_error(exc):
+        if not aria or canceled() or permanent_access_error(exc) or disk_error(exc):
             raise
         # Server or external downloader declined the transfer; use native downloader.
         opts.pop("external_downloader", None)
@@ -371,6 +374,7 @@ def transfer(job, update, canceled, activity=None, selection=None):
     if source.suffix.lower() == ".mp4":
         result = source
     else:
+        if disk_check:disk_check(int(source.stat().st_size*1.35))
         base = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(source),
                 "-map", "0:v:0", "-map", "0:a:0?"]
         try:

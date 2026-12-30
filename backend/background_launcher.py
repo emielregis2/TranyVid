@@ -105,8 +105,7 @@ def wait_for_console(app):
     return True
 
 def serve(app):
-    from http.server import ThreadingHTTPServer
-    with ThreadingHTTPServer(("127.0.0.1",app.PORT),app.Handler) as httpd:
+    with app.engine_instance(), app.QueueHTTPServer(("127.0.0.1",app.PORT),app.Handler) as httpd:
         app.init()
         httpd.daemon_threads=True
         threading.Thread(target=app.scheduler,daemon=True).start()

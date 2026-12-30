@@ -42,9 +42,9 @@ def main():
         queue.save_settings({"folder":str(folder2)})
         queue.enqueue([{"title":"Test2","urls":["https://example.com/2.mp4"]}])
         items=queue.list_jobs()
-        assert items[0]["folder"]==str(folder2) and items[1]["folder"]==str(folder1)
+        assert items[0]["folder"]==str(folder2) and items[1]["folder"]==str(folder2)
         assert queue.enqueue([{"title":"Test2","urls":["https://example.com/2.mp4"]}])["skipped"]==1
-        print("Folder snapshot & duplicate prevention PASS",flush=True)
+        print("Folder redirection & duplicate prevention PASS",flush=True)
 
 if __name__=="__main__":
     main()

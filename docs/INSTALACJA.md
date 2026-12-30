@@ -1,4 +1,4 @@
-# Instalacja TranyVid 0.3.9 na innym komputerze
+# Instalacja TranyVid 0.4.0 na innym komputerze
 
 ## 1. Obsługiwane środowisko
 
@@ -18,14 +18,14 @@ Windows 11 i Chrome są konfiguracją zweryfikowaną. Inne przeglądarki oparte 
 
 ## 2. Pobranie kodu
 
-Z repozytorium [TranyVid](https://github.com/emielregis2/TranyVid) pobierz archiwum kodu lub sklonuj repozytorium, jeżeli masz dostęp. Dla instalacji udokumentowanej w tym pliku wybierz wydanie `v0.3.9`; bieżąca dokumentacja może być nowsza niż sam tag.
+Z repozytorium [TranyVid](https://github.com/emielregis2/TranyVid) pobierz archiwum kodu lub sklonuj repozytorium, jeżeli masz dostęp. Dla instalacji udokumentowanej w tym pliku wybierz wydanie `v0.4.0`; bieżąca dokumentacja może być nowsza niż sam tag.
 
 Git (w PowerShell):
 
 ```powershell
 git clone https://github.com/emielregis2/TranyVid.git
 Set-Location TranyVid
-git checkout v0.3.9
+git checkout v0.4.0
 ```
 
 Alternatywa: pobierz ZIP z kodem, rozpakuj do stałego katalogu, np. `C:\Tools\TranyVid`. Nie uruchamiaj programu z wnętrza archiwum ZIP ani z katalogu, który zostanie później usunięty. Do instalacji nie kopiuj środowiska .venv z innego komputera.
@@ -97,8 +97,8 @@ Użyj własnego lub legalnie udostępnionego materiału testowego obsługiwanego
 
 Aktualizuj w tym samym katalogu, aby zachować identyfikator załadowanego rozszerzenia i jego ustawienia.
 
-1. Zakończ bieżące pobrania. Nie zatrzymuj silnika, gdy są zadania w toku, oczekujące lub odroczone.
-2. Zamknij panel rozszerzenia i zatrzymaj wyłącznie proces silnika TranyVid. Jeżeli pracuje w konsoli, użyj Ctrl+C; w trybie tła użyj Menedżera zadań (szczegóły/wiersz polecenia) i upewnij się, że jest to proces Python uruchamiający plik backend\background_launcher.py z katalogu Twojej instalacji. Nie kończ wszystkich procesów Python.
+1. W panelu użyj „Wstrzymaj pobieranie” i poczekaj na 0 zadań w toku. Oczekujące i odroczone mogą pozostać w trwałej kolejce; nie trzeba jej opróżniać.
+2. Zamknij panel rozszerzenia i zatrzymaj wyłącznie proces silnika TranyVid. Jeżeli pracuje w konsoli, użyj Ctrl+C; w trybie tła użyj Menedżera zadań (szczegóły/wiersz polecenia) i upewnij się, że jest to proces Python uruchamiający plik backend\background_launcher.py z katalogu Twojej instalacji. Nie kończ wszystkich procesów Python. Jeśli stara wersja uruchomiła równocześnie dwa silniki na porcie 18745, po bezpiecznej pauzie trzeba zatrzymać oba zweryfikowane procesy przed uruchomieniem nowej wersji. Od 0.4.0 oba tryby współdzielą blokadę instancji; nie uruchamiaj starszego kodu obok nowego.
 3. Gdy silnik jest zatrzymany, możesz wykonać kopię lokalnej bazy queue.sqlite3 z katalogu %LOCALAPPDATA%\TranyVid do bezpiecznej lokalizacji. Nie przesyłaj jej do repozytorium.
 4. Uaktualnij pliki kodu. W klonie Git użyj np. `git fetch --tags` i przejdź do wybranej wersji (dla gałęzi main: `git checkout main`, następnie `git pull --ff-only`). W instalacji z ZIP zastąp pliki źródłowe nową wersją, pozostawiając katalog instalacji.
 5. Uruchom ponownie install.bat, aby zaktualizować zależności, jeśli zostały zmienione, następnie start.bat.

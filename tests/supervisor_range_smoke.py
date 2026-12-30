@@ -12,6 +12,7 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1] / "backend"))
 from engine import run, probe
 from supervisor import supervise
+from disk_space import SpaceGuard,GIB
 
 def main():
     if not shutil.which("aria2c"):
@@ -74,7 +75,12 @@ def main():
             url=f"http://127.0.0.1:{server.server_port}/synthetic.mp4"
             job={"id":uuid.uuid4().hex,"title":"Range test","urls":[url],"folder":str(root/"out"),"segments":8}
             events=[]
-            result=Path(supervise(job,lambda *a:events.append(a),lambda:False,stall_seconds=20))
+            gate=SpaceGuard(lambda folder:(1,30*GIB,100*GIB))
+            try:
+                result=Path(supervise(job,lambda *a:events.append(a),lambda:False,stall_seconds=20,
+                    space_check=lambda n:gate.reserve(job["id"],job["folder"],n,5,fresh=True),
+                    space_monitor=lambda:gate.monitor(job["id"],job["folder"],5)))
+            finally:gate.release(job["id"])
             assert any(a[3] and a[3]>0 and a[4] and a[4]>0 for a in events),events
             print("PASS: actual aria2 byte increments and transfer speed received by supervisor",flush=True)
             assert result.stat().st_size==total

@@ -5,6 +5,7 @@ import json
 import os
 import re
 import secrets
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -21,6 +22,7 @@ from transfer_policy import RetryableTransfer, retry_plan, MAX_ATTEMPTS
 from urllib.parse import urlsplit
 from quality import source_mp4
 from workdirs import clear_job_workspace, reconcile_workdirs, checked_workdir, TERMINAL
+from disk_space import SpaceGuard, DiskSpaceWait, DEFAULT_RESERVE_GIB, ANALYSIS_BUDGET
 
 PORT = 18745
 DATA = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "TranyVid"
@@ -38,9 +40,40 @@ LOCK = threading.RLock()
 POOL = ThreadPoolExecutor(max_workers=5)
 ACTIVE = set()
 ACTIVE_HOSTS = {}
+SPACE = SpaceGuard()
 PICKER_LOCK = threading.Lock()
 PICKER_STATUS = {"state":"idle", "operation":"", "message":""}
 INSPECT_SLOTS = threading.BoundedSemaphore(3)
+
+@contextmanager
+def engine_instance():
+    """One scheduler for this database, regardless of launch mode."""
+    with (DATA/"engine.lock").open("a+b") as lock:
+        lock.seek(0,os.SEEK_END)
+        if lock.tell()==0:lock.write(b"0");lock.flush()
+        lock.seek(0)
+        try:
+            if os.name=="nt":
+                import msvcrt
+                msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+            else:
+                import fcntl
+                fcntl.flock(lock.fileno(),fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except OSError as exc:raise RuntimeError("Silnik TranyVid już działa") from exc
+        try:yield
+        finally:
+            lock.seek(0)
+            if os.name=="nt":msvcrt.locking(lock.fileno(),msvcrt.LK_UNLCK,1)
+            else:fcntl.flock(lock.fileno(),fcntl.LOCK_UN)
+
+
+class QueueHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address=False
+    def server_bind(self):
+        if os.name=="nt" and hasattr(socket,"SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
+        super().server_bind()
+
 
 @contextmanager
 def connect():
@@ -82,7 +115,8 @@ def init():
                    "bytes_downloaded":"INTEGER NOT NULL DEFAULT 0","speed_bps":"INTEGER NOT NULL DEFAULT 0",
                    "host":"TEXT NOT NULL DEFAULT ''","selected_height":"INTEGER","selected_format":"TEXT",
                    "available_heights":"TEXT","verified_height":"INTEGER",
-                   "counter_hidden":"INTEGER NOT NULL DEFAULT 0"}
+                   "counter_hidden":"INTEGER NOT NULL DEFAULT 0","disk_wait":"INTEGER NOT NULL DEFAULT 0",
+                   "disk_required":"INTEGER NOT NULL DEFAULT 0"}
         for col,definition in additions.items():
             if col not in columns:db.execute(f"ALTER TABLE jobs ADD COLUMN {col} {definition}")
         # Earlier versions allowed only one record per URL set and folder, even after success.
@@ -114,7 +148,7 @@ def init():
         for row in db.execute("SELECT id,urls FROM jobs WHERE host=''").fetchall():
             db.execute("UPDATE jobs SET host=? WHERE id=?",(host_for(json.loads(row["urls"])),row["id"]))
         for k,v in {"folder":str(Path.home() / "Downloads"),"segments":8,"parallel":3,"recent":[],
-                    "paused":False,"skipped_completed_count":0}.items():
+                    "paused":False,"skipped_completed_count":0,"disk_reserve_gib":DEFAULT_RESERVE_GIB}.items():
             db.execute("INSERT OR IGNORE INTO settings VALUES (?,?)",(k,json.dumps(v)))
         # A previous operational pause used parallel=0. Preserve the paused state
         # while restoring a valid performance setting for the new controls.
@@ -157,6 +191,7 @@ def settings_view():
                 continue
         data["recent"]=recent
         data["picker"]=dict(PICKER_STATUS)
+        data["disk"]=SPACE.view(data["folder"],data.get("disk_reserve_gib",DEFAULT_RESERVE_GIB))
         return data
 
 def redirect_waiting(db, folder):
@@ -190,7 +225,7 @@ def redirect_waiting(db, folder):
             # or invalidating the completion batch that refers to its ID.
             conflicts+=1
             continue
-        db.execute("UPDATE jobs SET folder=?,updated_at=? WHERE id=?",(folder,time.time(),jid))
+        db.execute("UPDATE jobs SET folder=?,updated_at=?,disk_wait=0,detail=CASE WHEN disk_wait=1 THEN 'Przekierowano' ELSE detail END WHERE id=?",(folder,time.time(),jid))
         moved+=1
     return {"folder":folder,"moved":moved,"protected":protected,"conflicts":conflicts,"at":time.time()}
 
@@ -230,6 +265,11 @@ def save_settings(payload):
             if not 1<=parallel<=5:
                 raise ValueError("Nieprawidłowa liczba transferów")
             updates["parallel"]=parallel
+        if "disk_reserve_gib" in payload:
+            reserve=payload["disk_reserve_gib"]
+            if type(reserve) is not int or not 1<=reserve<=100:
+                raise ValueError("Rezerwa dysku musi wynosić od 1 do 100 GiB")
+            updates["disk_reserve_gib"]=reserve
         with connect() as db:
             db.execute("BEGIN IMMEDIATE")
             if "folder" in updates and not same_folder(current["folder"],updates["folder"]):
@@ -250,7 +290,7 @@ def list_jobs(include_completed=True):
     with connect() as db:
         return [dict(r) for r in db.execute("""SELECT id,title,folder,status,progress,detail,result,created,
           attempts,effective_segments,next_attempt,started_at,finished_at,last_activity,bytes_downloaded,speed_bps,
-          selected_height,selected_format,available_heights,verified_height
+          selected_height,selected_format,available_heights,verified_height,disk_wait,disk_required
           FROM jobs WHERE (? OR status!='gotowe') ORDER BY CASE WHEN status IN ('analiza','pobieranie','konwersja') THEN 0
            WHEN status='oczekuje' THEN 1 WHEN status='odroczono' THEN 2 WHEN status='błąd' THEN 3 WHEN status='anulowano' THEN 4 ELSE 5 END,
            COALESCE(finished_at,created) DESC LIMIT 200""",(int(include_completed),))]
@@ -317,6 +357,7 @@ def queue_summary():
             FROM jobs WHERE status!='gotowe' OR counter_hidden=0 GROUP BY status""")}
         counts={k:r["n"] for k,r in rows.items()}
         done=rows.get("gotowe",{})
+        disk_blocked=db.execute("SELECT count(*) FROM jobs WHERE disk_wait=1 AND status IN ('oczekuje','odroczono')").fetchone()[0]
         return {"total":sum(counts.values()),"completed":counts.get("gotowe",0),
                 "active":sum(counts.get(k,0) for k in ("analiza","pobieranie","konwersja")),
                 "waiting":counts.get("oczekuje",0),"deferred":counts.get("odroczono",0),
@@ -325,6 +366,7 @@ def queue_summary():
                 "counter_reset_supported":True,"redownload_supported":True,
                 "pause_supported":True,"paused":bool(flags.get("paused",False)),
                 "skipped_completed":int(flags.get("skipped_completed_count",0)),
+                "disk_blocked":disk_blocked,"disk_guard_supported":True,
                 "last_enqueue":last_batch}
 
 def reset_queue_counter():
@@ -420,6 +462,25 @@ def defer_job(job,detail):
                     speed_bps=0,updated_at=?,finished_at=NULL WHERE id=?""",
                     (f"{detail[:130]}; ponowienie {int(job.get('attempts') or 1)+1}/{MAX_ATTEMPTS}, {reduced} seg.",now+delay,reduced,now,jid))
 
+def defer_disk(job,exc):
+    """Space wait is not a failed transfer and never uses retry/host budgets."""
+    jid=job["id"];now=time.time()
+    with LOCK, connect() as db:
+        row=db.execute("SELECT status,bytes_downloaded FROM jobs WHERE id=?",(jid,)).fetchone()
+        if not row or row["status"] in TERMINAL:return
+        pristine=not job.get("started_at") and not row["bytes_downloaded"]
+        if pristine:
+            try:
+                _,work=checked_workdir(job["folder"],jid)
+                if work.exists():pristine=False
+            except (OSError,ValueError,RuntimeError):pristine=False
+        status="oczekuje" if pristine else "odroczono"
+        db.execute("""UPDATE jobs SET status=?,detail=?,disk_wait=1,disk_required=?,
+             attempts=MAX(0,attempts-1),speed_bps=0,next_attempt=?,updated_at=?,
+             started_at=CASE WHEN ? THEN NULL ELSE started_at END,finished_at=NULL
+             WHERE id=?""",(status,str(exc)[:240],max(1,int(exc.required)),now+15,now,int(pristine),jid))
+
+
 def execute(job):
     jid=job["id"];last_write=0
     def update(status,percent,detail,downloaded=None,speed=None,activity=None):
@@ -440,7 +501,10 @@ def execute(job):
     try:
         job["urls"]=json.loads(job["urls"]) if isinstance(job["urls"],str) else job["urls"]
         job["segments"]=int(job.get("effective_segments") or job["segments"])
-        result=supervise(job,update,lambda:job_status(jid)=="anulowano",selection=selection)
+        reserve=lambda:settings().get("disk_reserve_gib",DEFAULT_RESERVE_GIB)
+        result=supervise(job,update,lambda:job_status(jid)=="anulowano",selection=selection,
+                         space_check=lambda required:SPACE.reserve(jid,job["folder"],required,reserve(),fresh=True),
+                         space_monitor=lambda:SPACE.monitor(jid,job["folder"],reserve()))
         now=time.time()
         with LOCK,connect() as db:
             cur=db.execute("""UPDATE jobs SET status='gotowe',progress=100,detail='Zweryfikowany MP4',
@@ -449,6 +513,8 @@ def execute(job):
             if cur.rowcount and job.get("host"):
                 db.execute("UPDATE host_limits SET successes=successes+1,updated=? WHERE host=?",(now,job["host"]))
                 db.execute("DELETE FROM host_limits WHERE host=? AND successes>=3",(job["host"],))
+    except DiskSpaceWait as exc:
+        defer_disk(job,exc)
     except RetryableTransfer as exc:
         defer_job(job,re.sub(r"https?://\S+","[URL]",str(exc).splitlines()[0]))
     except InterruptedError:
@@ -466,6 +532,7 @@ def execute(job):
             if job_status(jid) in TERMINAL:clear_job_workspace(job["folder"],jid)
         finally:
             with LOCK:
+                SPACE.release(jid)
                 ACTIVE.discard(jid);ACTIVE_HOSTS.pop(jid,None)
 
 def claim_jobs(now=None):
@@ -489,11 +556,20 @@ def claim_jobs(now=None):
             if jid in ACTIVE:continue
             rule=limits.get(host)
             if rule and (rule["cooldown_until"]>now or active_counts.get(host,0)>=1):continue
+            required=int(job.get("disk_required") or ANALYSIS_BUDGET)
+            if job.get("disk_wait") and job.get("next_attempt",0)>now:continue
+            try:
+                SPACE.reserve(jid,job["folder"],required,cfg.get("disk_reserve_gib",DEFAULT_RESERVE_GIB))
+            except DiskSpaceWait as exc:
+                if not job.get("disk_wait") or job.get("detail")!=str(exc):
+                    db.execute("UPDATE jobs SET disk_wait=1,disk_required=?,detail=?,speed_bps=0 WHERE id=?",
+                               (exc.required,str(exc),jid))
+                continue
             seg=int(job.get("effective_segments") or job["segments"])
             if rule:seg=min(seg,rule["segment_limit"])
             attempts=int(job.get("attempts") or 0)+1
             db.execute("""UPDATE jobs SET status='analiza',attempts=?,effective_segments=?,started_at=?,
-                          updated_at=?,last_activity=?,speed_bps=0,next_attempt=0,host=? WHERE id=?""",
+                          updated_at=?,last_activity=?,speed_bps=0,next_attempt=0,host=?,disk_wait=0 WHERE id=?""",
                          (attempts,seg,now,now,now,host,jid))
             job.update(attempts=attempts,effective_segments=seg,host=host)
             ACTIVE.add(jid);ACTIVE_HOSTS[jid]=host
@@ -547,7 +623,7 @@ def change_job(jid, action):
             db.execute("""UPDATE jobs SET status='oczekuje',progress=0,detail='Ponowienie od początku',attempts=0,
                  next_attempt=0,finished_at=NULL,started_at=NULL,last_activity=NULL,updated_at=?,speed_bps=0,
                  bytes_downloaded=0,effective_segments=segments,selected_height=NULL,selected_format=NULL,
-                 available_heights=NULL,verified_height=NULL
+                 available_heights=NULL,verified_height=NULL,disk_wait=0,disk_required=0
                  WHERE id=? AND status IN ('błąd','anulowano','odroczono')""",(now,jid))
         else:
             raise ValueError("Nieznana operacja")
@@ -681,13 +757,15 @@ if __name__=="__main__":
     if args.token:
         print(TOKEN)
     else:
-        server=ThreadingHTTPServer(("127.0.0.1",PORT),Handler)
-        init()
-        server.daemon_threads=True
-        threading.Thread(target=scheduler,daemon=True).start()
-        print(f"TranyVid: http://127.0.0.1:{PORT}",flush=True)
-        print("Token połączenia: "+TOKEN,flush=True)
         try:
-            server.serve_forever()
-        except KeyboardInterrupt:
-            server.server_close()
+            with engine_instance(), QueueHTTPServer(("127.0.0.1",PORT),Handler) as server:
+                init()
+                server.daemon_threads=True
+                threading.Thread(target=scheduler,daemon=True).start()
+                print(f"TranyVid: http://127.0.0.1:{PORT}",flush=True)
+                print("Token połączenia: "+TOKEN,flush=True)
+                try:server.serve_forever()
+                except KeyboardInterrupt:pass
+        except (RuntimeError,OSError) as exc:
+            print("Nie uruchomiono silnika: "+str(exc),flush=True)
+            sys.exit(1)

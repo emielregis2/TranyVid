@@ -1,4 +1,6 @@
-# Testy TranyVid — stan 0.3.9 i historia regresji
+# Testy TranyVid — stan 0.4.0 i historia regresji
+
+**Wersja 0.4.0:** 52/52 testy jednostkowe, 4/4 testy JavaScript, folder_smoke i integration_smoke PASS; supervisor_range_smoke PASS (9 różnych pozycji Range, 8 równoległych żądań). Testy symulowanych woluminów, rezerwacji, braku miejsca, zachowania fragmentów, automatycznego odblokowania, komunikacji nadrzędny/roboczy i blokady procesu; lokalny disk_guard_smoke sprawdza MP4 i TS z wymuszoną odmową i odzyskaniem pojemności. Nie wypełnia rzeczywistego dysku.
 
 **Wersja 0.3.9:** 44/44 testy jednostkowe, folder_smoke i cztery testy JavaScript PASS (także nowy test pauzy, licznika i ETA). Nie przeprowadzano ponownego pełnego testu rzeczywistego pobierania w 0.3.9; zmiana dotyczy planisty, statystyk i katalogu.
 

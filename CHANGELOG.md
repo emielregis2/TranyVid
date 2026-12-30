@@ -1,5 +1,12 @@
 # Historia zmian
 
+## 0.4.0 — ochrona wolnego miejsca
+- Kontrola pojemności docelowego woluminu przy przydziale zadania, po analizie rozmiaru wybranego źródła, przed konwersją i co około sekundę podczas aktywnego transferu. Rezerwa domyślnie 5 GiB, konfigurowalna 1–100 GiB.
+- Wspólna rezerwacja dla zadań na tym samym woluminie, niezależna dla innych woluminów. Budżet konserwatywny uwzględnia jednoczesne istnienie źródła, scalonych strumieni i wyniku MP4. Przy braku metadanych wykorzystywana jest ostrożna wartość szacunkowa oraz kontrola w trakcie.
+- Brak miejsca lub niedostępność woluminu powoduje oczekiwanie, nie błąd ani zużycie limitu ponowień. Dane robocze pozostają. Po odzyskaniu miejsca planista automatycznie podejmuje próbę; ręczna pauza pozostaje nadrzędna.
+- Panel: wolne miejsce, rezerwa, liczba oczekujących z powodu miejsca i oznaczenie ich na liście; ETA całej kolejki jest niedostępne przy blokadzie pojemności.
+- Blokada jednej instancji silnika (niezależnie od trybu konsolowego/ukrytego) oraz wyłączna rezerwacja portu na Windows.
+
 ## 0.3.9 — pauza, zmiana katalogu i licznik pominiętych
 - Wstrzymaj/Wznów w panelu: trwała flaga w SQLite, niezależna od limitu transferów. Aktywne pobrania dokańczają się bezpiecznie, nowe i odroczone nie startują podczas pauzy. Migracja dawnego operacyjnego limitu 0 zachowuje pauzę i przywraca limit 3.
 - Zmiana aktywnego katalogu (także wybór oknem Windows lub z historii) atomowo przekierowuje nierozpoczęte zadania oczekujące. Aktywne, odroczone, wcześniej rozpoczęte oraz posiadające pliki robocze pozostają w poprzednim folderze. Konflikty z istniejącymi zadaniami są jawnie raportowane, bez usuwania zadań. Panel pokazuje wynik przekierowania.

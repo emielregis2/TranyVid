@@ -23,6 +23,18 @@ function updateFolderUI(){
   $("pickFolder").disabled=!online||folderSaving||picking;
   $("recent").disabled=!online||folderSaving||picking;
   $("saveSpeed").disabled=!online||speedSaving;
+  const disk=cfg?.disk, panel=$("diskPanel");
+  panel.hidden=!online||!disk;
+  $("diskReserveLabel").hidden=!disk;
+  $("diskReserve").disabled=!online||speedSaving||!disk;
+  if(!panel.hidden){
+    const gib=n=>(n/1073741824).toLocaleString("pl-PL",{maximumFractionDigits:1})+" GiB";
+    $("diskFree").textContent=disk.free_bytes==null?"Niedostępny":gib(disk.free_bytes);
+    $("diskUsage").max=disk.total_bytes||1;
+    $("diskUsage").value=disk.free_bytes==null?0:Math.max(0,disk.total_bytes-disk.free_bytes);
+    $("diskReserveInfo").textContent="Rezerwa: "+gib(disk.reserve_bytes)+(disk.available?"":" · Oczekiwanie na miejsce");
+    panel.classList.toggle("low",!disk.available);
+  }
   $("savedFolder").textContent="Zapisany: "+current;
   $("savedFolder").title=current;
   const change=cfg?.last_folder_change, box=$("folderChange");
@@ -50,7 +62,7 @@ function renderSettings(data,{forceFolder=false,forceSpeed=false}={}){
   }
   cfg=data;
   if(forceFolder||!folderDirty){$("folder").value=data.folder;folderDirty=false;folderError="";}
-  if(forceSpeed||!speedDirty){$("segments").value=data.segments;$("parallel").value=data.parallel;speedDirty=false;}
+  if(forceSpeed||!speedDirty){$("segments").value=data.segments;$("parallel").value=data.parallel;$("diskReserve").value=data.disk_reserve_gib??5;speedDirty=false;}
   const signature=JSON.stringify(data.recent||[]);
   if(signature!==recentSignature){
     recentSignature=signature;
@@ -91,7 +103,15 @@ async function saveFolder(){
 async function saveSpeed(){
   if(!online||speedSaving)return;
   speedSaving=true;settingsGeneration++;updateFolderUI();
-  try{renderSettings(await api("/settings",{segments:Number($("segments").value),parallel:Number($("parallel").value)}),{forceSpeed:true});msg("Ustawienia wydajności zapisane.");}
+  try{
+    const payload={segments:Number($("segments").value),parallel:Number($("parallel").value)};
+    if(cfg?.disk){
+      const reserve=Number($("diskReserve").value);
+      if(!Number.isInteger(reserve)||reserve<1||reserve>100)throw Error("Rezerwa dysku musi wynosić od 1 do 100 GiB.");
+      payload.disk_reserve_gib=reserve;
+    }
+    renderSettings(await api("/settings",payload),{forceSpeed:true});msg("Ustawienia wydajności i rezerwy zapisane.");
+  }
   catch(e){msg(e.message,true);}
   finally{speedSaving=false;settingsGeneration++;updateFolderUI();}
 }
@@ -216,7 +236,11 @@ function renderSummary(s){
     else if(s.canceled)title="Kolejka zakończona";
     else title="Pobieranie zakończone";
   }
+  const blocked=Number(s.disk_blocked)||0;
+  if(blocked&&!s.active&&blocked>=s.waiting+s.deferred)title="Oczekiwanie na miejsce";
   if(s.paused)title=s.active?"Wstrzymywanie kolejki":"Kolejka wstrzymana";
+  $("diskBlocked").hidden=!blocked;
+  $("diskBlocked").textContent=blocked?"Brak miejsca: "+blocked+" zadań. Wznowienie automatyczne po zwolnieniu miejsca.":"";
   $("queueTitle").textContent=title;
   $("queueTitle").classList.toggle("success",s.total>0&&!active&&!deferred&&!s.errors&&!s.paused);
   $("queueCompleted").textContent=s.completed+" / "+s.total+" gotowe";
@@ -230,6 +254,10 @@ function renderSummary(s){
   $("queueEta").textContent=metric.eta!==null?"~ "+formatQueueDuration(metric.eta):metric.mode==="done"?"—":metric.mode==="finalizing"?"Finalizacja":"Obliczanie…";
   $("queueEtaNote").textContent=metric.eta!==null?"Przewidywany koniec: ok. "+localTime(Date.now()/1000+metric.eta)+" · szacunek rozmiarów i stałej prędkości":
     metric.mode==="waiting"?"Brak aktywnego transferu — oczekiwanie na dane.":metric.mode==="estimating"?"Szacunek pojawi się po zebraniu danych o rozmiarze.":"";
+  if(blocked){
+    $("queueEta").textContent="Brak miejsca";
+    $("queueEtaNote").textContent="Szacunek całej kolejki niedostępny do odblokowania zadań.";
+  }
   if(s.paused){
     $("queueEta").textContent="Wstrzymano";
     $("queueEtaNote").textContent=s.active?"Aktywne transfery kończą się bezpiecznie. Nowe nie są uruchamiane.":"Wznów kolejkę, aby kontynuować pobieranie.";
@@ -251,7 +279,7 @@ function renderJobs(){
     const item=node("div",undefined,"job");
     if(j.status==="błąd")item.classList.add("jobFailed");
     const heading=node("div",undefined,"heading");
-    const badge=node("small",j.status,"jobStatus "+(j.status==="odroczono"?"deferred":j.status==="błąd"?"failed":""));
+    const badge=node("small",j.disk_wait?"Brak miejsca":j.status,"jobStatus "+(j.disk_wait||j.status==="odroczono"?"deferred":j.status==="błąd"?"failed":""));
     heading.append(node("span",j.title||"Film","name"),badge);
     const p=node("progress");p.max=100;p.value=j.progress;
     let detail=j.detail||"";
@@ -340,7 +368,7 @@ $("pickFolder").onclick=async()=>{
   catch(e){msg(e.message,true);}
   finally{settingsGeneration++;}
 };
-$("segments").onchange=$("parallel").onchange=()=>{speedDirty=true;};
+$("segments").onchange=$("parallel").onchange=$("diskReserve").oninput=()=>{speedDirty=true;};
 $("saveSpeed").onclick=saveSpeed;
 $("recent").onchange=async()=>{const selected=$("recent").value;if(selected){$("folder").value=selected;folderDirty=true;await saveFolder();$("recent").value="";}};
 $("scan").onclick=scan;$("refresh").onclick=refreshJobs;

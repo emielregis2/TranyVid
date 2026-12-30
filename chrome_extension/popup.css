@@ -54,6 +54,7 @@ details{border-top:1px solid var(--line);padding-top:7px}summary{cursor:pointer;
 .queueStats>div:nth-child(3) b{color:#e9bc72}.queueStats>div:nth-child(4) b{color:#ffb1ad}.queueStats>div:nth-child(6) b{color:var(--accent)}
 @media(min-width:650px){.expanded .queueStats{grid-template-columns:repeat(6,minmax(0,1fr))}}
 .queueControl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.queueControl button{flex:none}.queueControl .muted{flex:1;min-width:110px}.queueControl button.resume{background:#173830;color:#8ce5d2;border-color:#246b59}
+.diskPanel{background:#131b25;border-radius:7px;padding:8px;display:grid;gap:4px}.diskPanel[hidden],.diskWarning[hidden],#diskReserveLabel[hidden]{display:none}.diskPanel strong{color:var(--accent);font-variant-numeric:tabular-nums}.diskPanel progress{width:100%;height:7px;accent-color:var(--accent)}.diskPanel.low strong,.diskWarning{color:#e9bc72}.diskPanel.low progress{accent-color:#e9bc72}.diskWarning{padding:7px 8px;background:#332a21;border:1px solid #6f5636;border-radius:6px;font-size:12px}#diskReserveLabel{display:grid;gap:4px;margin-top:8px}
 .jobStatus{padding:3px 6px;border-radius:10px;background:#243244;white-space:nowrap;flex:none}
 .jobStatus.done,.jobTime.done{color:#8ce5d2}.jobStatus.deferred,.jobTime.deferred{color:#e9bc72}.jobStatus.failed{color:#ffb1ad}
 .jobTime{font-weight:550;font-variant-numeric:tabular-nums}

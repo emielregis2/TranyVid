@@ -1,6 +1,6 @@
 # TranyVid — Video Manager
 
-**Wersja 0.3.9** · Windows 11 / Chrome / Python 3.12
+**Wersja 0.4.0** · Windows 11 / Chrome / Python 3.12
 
 Uniwersalny, lokalny menedżer materiałów wideo: rozszerzenie Chrome MV3 oraz niezależny silnik Python. Przeznaczony do zapisu materiałów, do których użytkownik ma uprawnienia. Nie obchodzi DRM ani kontroli dostępu.
 
@@ -9,6 +9,7 @@ Uniwersalny, lokalny menedżer materiałów wideo: rozszerzenie Chrome MV3 oraz 
 - Wykrywanie filmu głównego i powiązanych materiałów na stronie; miniatury, selekcja oraz podgląd rozpoznanej jakości. Wszystkie rozpoznane pozycje (maksymalnie 50) są od razu wyświetlane i zaznaczone; użytkownik może odznaczyć dowolną pozycję. Warianty jakości nie stanowią osobnych filmów.
 - Najwyższa rozpoznana rozdzielczość do 1440p; przy równej rozdzielczości preferowany MP4. Pozostałe obsługiwane kontenery są zamieniane na MP4 przy pomocy FFmpeg. FFprobe potwierdza rozdzielczość, kontener i poprawność wyniku.
 - Aktywny katalog docelowy dla nowych zadań, historia katalogów i natywne okno wyboru. Jeśli nazwa i rozmiar są takie same, silnik porównuje zawartość: wyłącznie identyczny MP4 jest zastępowany, a inne pliki otrzymują sufiksy _1, _2 itd.
+- Ochrona dysku: domyślnie 5 GiB konfigurowalnej rezerwy (1–100 GiB), szacowanie potrzeb na podstawie metadanych i plików roboczych, niezależne limity woluminów oraz automatyczne wznowienie po zwolnieniu miejsca. Panel pokazuje wolną pojemność i zadania blokowane przez dysk. Jedna instancja silnika chroni przed podwójną rezerwacją.
 - Równoległe pobieranie (domyślnie 8 segmentów, 3 filmy jednocześnie), z opcjonalnym aria2 i natywnymi fragmentami HLS/DASH.
 - Monitorowanie rzeczywistego postępu; po 90 s bez przyrostu danych transfer jest odraczany. Maksymalnie trzy automatyczne ponowienia z przerwami 60/180/300 s, zmniejszaniem liczby segmentów i ograniczaniem obciążenia hosta.
 - Podsumowanie ostatniego zlecenia pokazuje wybrane, rzeczywiście dodane i pominięte pozycje wraz z przyczyną. Domyślnie pomija już ukończone dla tego samego zestawu adresów i katalogu tylko wtedy, gdy zapisany wcześniej niepusty MP4 nadal istnieje w katalogu docelowym. Przeniesiony, usunięty lub niedostępny plik jest zlecany ponownie. Opcja „Pobierz ponownie już ukończone” tworzy nowe zadanie z zachowaniem historii; nie dubluje zadań niezakończonych.

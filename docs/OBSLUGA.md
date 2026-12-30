@@ -1,4 +1,4 @@
-# Przewodnik użytkownika TranyVid 0.3.9
+# Przewodnik użytkownika TranyVid 0.4.0
 
 ## 1. Wybór materiałów
 
@@ -73,6 +73,15 @@ Panel pokazuje łączną mierzoną prędkość, szacunek czasu pozostałego do k
 Błędy są wyróżnione. Użyj „Ponów od początku”, aby odtworzyć próbę, lub „Zapomnij”, aby usunąć wpis błędu/anulowania i jego pliki robocze. „Anuluj” zatrzymuje dane aktywne/oczekujące zadanie. Ukończony plik nie jest usuwany przez te operacje.
 
 ## 6. Wydajność, wznawianie i katalogi robocze
+
+### Ochrona przed zapełnieniem dysku
+
+W panelu aktywnego katalogu wyświetlane są wolna pojemność rzeczywistego woluminu i poziom rezerwy. W „Wydajność” można zmienić minimalną rezerwę (1–100 GiB, domyślnie 5 GiB) i zapisać ustawienia. Silnik sprawdza dysk każdego zadania, także gdy starsze transfery używają innego katalogu. Przed pobraniem szacuje potrzebny dodatkowy rozmiar, uwzględniając równoległe zadania, pliki robocze, scalanie i konwersję do MP4.
+
+Zadania, dla których nie można zarezerwować przestrzeni, pozostają w kolejce z oznaczeniem „Brak miejsca”; nie są błędami i nie zużywają limitu ponowień. W razie spadku wolnej pojemności w trakcie pracy nadzorca kończy dedykowany proces transferu i zachowuje dane robocze. Po zwolnieniu miejsca próby są podejmowane automatycznie, chyba że włączono ręczną pauzę. Przy blokadzie na jednym woluminie inne woluminy mogą nadal działać.
+
+Zastrzeżenie: metadane mogą być niedokładne lub nieznane, a inne programy mogą wypełniać dysk. Rezerwacja jest celowo konserwatywna (może opóźniać pobranie), kontrola okresowa nie daje absolutnej gwarancji; nie każdy protokół gwarantuje wznowienie dokładnie od ostatniego bajtu. Silnik nigdy nie usuwa gotowych plików w celu zwolnienia miejsca.
+
 
 Domyślnie: 3 równoległe filmy, 8 segmentów na plik. W panelu Wydajność możesz zmienić liczbę segmentów (1, 4, 8, 16) i równoległych filmów (1–5). Równoległość i segmentacja zależą od protokołu, serwera i dostępności aria2; nie każdy transfer da się podzielić.
 

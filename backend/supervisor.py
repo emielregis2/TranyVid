@@ -10,6 +10,7 @@ import threading
 import time
 from pathlib import Path
 from transfer_policy import RetryableTransfer
+from disk_space import DiskSpaceWait, UNKNOWN_BUDGET, CHECK_INTERVAL
 
 PREFIX="TRANYVID_EVENT:"
 STALL_SECONDS=90
@@ -51,7 +52,7 @@ def terminate_tree(proc):
         else:proc.kill()
         proc.wait(timeout=5)
 
-def supervise(job,update,canceled,stall_seconds=STALL_SECONDS,analysis_seconds=ANALYSIS_SECONDS,command=None,selection=None):
+def supervise(job,update,canceled,stall_seconds=STALL_SECONDS,analysis_seconds=ANALYSIS_SECONDS,command=None,selection=None,space_check=None,space_monitor=None):
     cmd=command or [sys.executable,"-u",str(Path(__file__).with_name("transfer_worker.py"))]
     kwargs={"creationflags":getattr(subprocess,"CREATE_NO_WINDOW",0)} if os.name=="nt" else {"start_new_session":True}
     proc=subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
@@ -64,8 +65,12 @@ def supervise(job,update,canceled,stall_seconds=STALL_SECONDS,analysis_seconds=A
         finally:lines.put(None)
     threading.Thread(target=reader,daemon=True).start()
     try:
-        proc.stdin.write(json.dumps(job,ensure_ascii=True)+"\n")
-        proc.stdin.close()
+        payload=dict(job,disk_guard=bool(space_check))
+        proc.stdin.write(json.dumps(payload,ensure_ascii=True)+"\n")
+        proc.stdin.flush()
+        if not space_check:proc.stdin.close()
+        last_space_check=0
+        required=UNKNOWN_BUDGET
         stage="analiza";last_activity=time.monotonic();last_bytes=0;last_percent=0
         finished_stream=False;result=None;error=None;ended=False
         def byte_update(downloaded,total,speed,percent=None):
@@ -102,6 +107,13 @@ def supervise(job,update,canceled,stall_seconds=STALL_SECONDS,analysis_seconds=A
                         elif kind=="bytes":
                             if stage!="pobieranie":stage="pobieranie";last_activity=time.monotonic()
                             byte_update(event["downloaded"],event["total"],event["speed"])
+                        elif kind=="space_request":
+                            if not space_check:raise RuntimeError("Niespodziewana prośba o rezerwę")
+                            required=max(0,int(event["required"]))
+                            space_check(required)
+                            proc.stdin.write('{"ok":true}\n')
+                            proc.stdin.flush()
+                            last_activity=time.monotonic()
                         elif kind=="selection":
                             if selection:selection(event["height"],event["container"],event["available"])
                         elif kind=="result":result=event["path"]
@@ -113,7 +125,11 @@ def supervise(job,update,canceled,stall_seconds=STALL_SECONDS,analysis_seconds=A
                         if stage!="pobieranie":stage="pobieranie";last_activity=time.monotonic()
                         byte_update(*parsed[:3],percent=parsed[3])
             if not ended and not result and not error:
-                elapsed=time.monotonic()-last_activity
+                tick=time.monotonic()
+                if space_monitor and tick-last_space_check>=CHECK_INTERVAL:
+                    space_monitor()
+                    last_space_check=tick
+                elapsed=tick-last_activity
                 if stage=="pobieranie" and elapsed>=stall_seconds:
                     raise RetryableTransfer(f"Brak przyrostu danych przez {int(stall_seconds)} s")
                 if stage=="analiza" and elapsed>=analysis_seconds:
@@ -122,9 +138,11 @@ def supervise(job,update,canceled,stall_seconds=STALL_SECONDS,analysis_seconds=A
                     raise RetryableTransfer("Zablokowana finalizacja transferu")
         code=proc.wait(timeout=10)
         if result and code==0:return result
+        if error and error.get("disk_full"):raise DiskSpaceWait(required,"Dysk zgłosił brak miejsca — oczekiwanie")
         if error and error.get("retryable"):raise RetryableTransfer(error.get("detail","Tymczasowy problem transferu"))
         if error:raise RuntimeError(error.get("detail","Błąd transferu"))
         raise RetryableTransfer("Proces pobierania zakończył się bez kompletnego wyniku")
     finally:
         if proc.poll() is None:terminate_tree(proc)
+        if proc.stdin and not proc.stdin.closed:proc.stdin.close()
         if proc.stdout:proc.stdout.close()
