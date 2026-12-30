@@ -4,6 +4,7 @@ let token="", online=false, candidates=[], cfg=null, sourceTab=null, scanSequenc
 const selectedCandidates=()=>candidates.filter(v=>v.checked);
 let folderDirty=false,speedDirty=false,folderSaving=false,speedSaving=false,refreshing=false,connecting=false,enqueueing=false,settingsGeneration=0;
 let pickerOperation="",recentSignature="",folderError="";
+let bootstrapTask=null,lastNativeAttempt=0;
 const initialTab=Number(new URL(location.href).searchParams.get("sourceTab"))||null;
 const locals=chrome.storage.local;
 function msg(value,error=false){$("message").textContent=value;$("message").classList.toggle("error",error);}
@@ -81,9 +82,38 @@ async function connect(quiet=false){
   }catch(e){setOnline(false);if(!quiet)msg("Silnik niedostępny. Uruchom start.bat i sprawdź token.",true);}
   finally{connecting=false;}
 }
+async function ensureBackend(quiet=false){
+  if(bootstrapTask)return bootstrapTask;
+  bootstrapTask=(async()=>{
+    if(token)await connect(true);
+    if(online)return true;
+    if(Date.now()-lastNativeAttempt<15000)return false;
+    lastNativeAttempt=Date.now();
+    $("connection").textContent="Uruchamianie…";
+    $("autoConnect").disabled=true;
+    if(!quiet)msg("Uruchamianie lokalnego silnika…");
+    try{
+      const data=await chrome.runtime.sendNativeMessage("com.tranyvid.host",{action:"ensure"});
+      if(!data?.ok||!/^[a-f0-9]{64}$/.test(data.token||""))
+        throw Error(data?.error||"Brak odpowiedzi lokalnego komponentu");
+      token=data.token;
+      $("token").value=token;
+      await locals.set({token});
+      await connect(true);
+      if(!online)throw Error("Silnik niedostępny po uruchomieniu.");
+      if(!quiet)msg(data.started?"Silnik uruchomiony automatycznie.":"Połączono z lokalnym silnikiem.");
+      return true;
+    }catch(e){
+      setOnline(false);
+      if(!quiet)msg("Automatyczne uruchomienie niedostępne. Jednorazowo uruchom register_native.bat lub połącz ręcznie.",true);
+      return false;
+    }finally{$("autoConnect").disabled=false;}
+  })();
+  try{return await bootstrapTask;}finally{bootstrapTask=null;}
+}
 async function refreshSettings(){
-  if(!token||refreshing||folderSaving||speedSaving)return;
-  if(!online){await connect(true);return;}
+  if(refreshing||folderSaving||speedSaving)return;
+  if(!online){await ensureBackend(true);return;}
   refreshing=true;
   const generation=settingsGeneration;
   try{const data=await api("/settings");if(generation===settingsGeneration&&!folderSaving&&!speedSaving)renderSettings(data);}
@@ -359,6 +389,7 @@ $("pauseQueue").onclick=async()=>{
 };
 $("jobFilter").onchange=renderJobs;
 $("connect").onclick=async()=>{token=$("token").value.trim();await locals.set({token});await connect();};
+$("autoConnect").onclick=async()=>{lastNativeAttempt=0;await ensureBackend();};
 $("saveFolder").onclick=saveFolder;
 $("folder").oninput=()=>{folderError="";folderDirty=$("folder").value!==cfg?.folder;updateFolderUI();};
 $("folder").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();saveFolder();}};
@@ -420,4 +451,4 @@ $("download").onclick=async()=>{
   const show=saved.thumbnailPreferenceVersion===2?saved.showThumbnails!==false:true;
   $("showThumbnails").checked=show;
   if(saved.thumbnailPreferenceVersion!==2)await locals.set({showThumbnails:true,thumbnailPreferenceVersion:2});if(initialTab){document.body.classList.add("expanded");$("openPanel").hidden=true;}
-  if(token)await connect();await scan();setInterval(refreshJobs,2200);setInterval(refreshSettings,1200);})();
+  await Promise.all([ensureBackend(),scan()]);setInterval(refreshJobs,2200);setInterval(refreshSettings,1200);})();

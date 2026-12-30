@@ -1,4 +1,4 @@
-# Architektura TranyVid 0.4.0
+# Architektura TranyVid 0.4.1
 
 ## 1. Przepływ danych
 
@@ -13,7 +13,7 @@ Chrome (MV3: panel i skan aktywnej karty)
   -> service worker Chrome -> neutralne powiadomienie systemowe
 ```
 
-Lokalne API zamiast Native Messaging uniezależnia pobieranie od cyklu życia okna przeglądarki. Windows launcher uruchamia pojedynczy proces tła; blokada chroni przed duplikatami instancji. Zamknięcie panelu ani zmiana strony nie zatrzymują zleconych pobrań.
+Chrome Native Messaging służy wyłącznie do inicjalizacji lokalnego API: native_host/TranyVidHost.cs odbiera pojedynczą ramkę „ensure” i sprawdza istniejący silnik. Jeżeli nie działa, uruchamia pythonw.exe z ustaloną ścieżką background_launcher.py przez CreateProcess bez dziedziczenia uchwytów Chrome. Rejestrator native_host/register.py kompiluje lokalny host z systemowym C# .NET Framework i zapisuje manifest HKCU z dokładnym allowed_origins. Tokenu nie zapisuje w logach ani repozytorium. Dalsze pobieranie wykorzystuje lokalne API i pozostaje niezależne od cyklu życia przeglądarki; blokada instancji chroni przed duplikatami. Zamknięcie panelu ani zmiana strony nie zatrzymują zleconych pobrań.
 
 ## 2. Rozszerzenie
 
@@ -23,7 +23,7 @@ Lokalne API zamiast Native Messaging uniezależnia pobieranie od cyklu życia ok
 | chrome_extension/popup.js i popup.html | Wybór kandydatów, zapis katalogu i ustawień, kontrola kolejki, analiza jakości, rozliczenie ostatniego zlecenia |
 | chrome_extension/queue_metrics.js | Prędkość łączna i ostrożny szacunek czasu pozostałego |
 | chrome_extension/background.js | Alarm, pobieranie neutralnych zdarzeń zakończenia i potwierdzanie utworzenia alertu |
-| chrome_extension/manifest.json | Uprawnienia activeTab, scripting, storage, alarms, notifications; host permission tylko do 127.0.0.1 |
+| chrome_extension/manifest.json | Uprawnienia activeTab, scripting, storage, alarms, notifications, nativeMessaging; host permission tylko do 127.0.0.1 |
 
 Rozszerzenie nie wymaga ogólnego dostępu do wszystkich witryn ani importu cookies. Skan odbywa się w kontekście wybranej karty. Nie obchodzi DRM i mechanizmów kontroli dostępu. Token jest lokalnie zapamiętywany w pamięci rozszerzenia i nie trafia do Git.
 

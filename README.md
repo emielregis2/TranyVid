@@ -1,6 +1,6 @@
 # TranyVid — Video Manager
 
-**Wersja 0.4.0** · Windows 11 / Chrome / Python 3.12
+**Wersja 0.4.1** · Windows 11 / Chrome / Python 3.12
 
 Uniwersalny, lokalny menedżer materiałów wideo: rozszerzenie Chrome MV3 oraz niezależny silnik Python. Przeznaczony do zapisu materiałów, do których użytkownik ma uprawnienia. Nie obchodzi DRM ani kontroli dostępu.
 
@@ -16,7 +16,7 @@ Uniwersalny, lokalny menedżer materiałów wideo: rozszerzenie Chrome MV3 oraz 
 - Trwała pauza i wznawianie z panelu. Pauza nie rozpoczyna nowych zadań, lecz pozwala bezpiecznie zakończyć aktywne. Zmiana katalogu od razu przekierowuje nierozpoczęte zadania; rozpoczęte i częściowo pobrane zachowują poprzedni katalog.
 - Zbiorcze liczniki, w tym osobny licznik pominiętych, których plik nadal istnieje, łączna prędkość i szacowany czas opróżnienia kolejki, czasy ukończenia i aktywna kolejka bez ukończonych pozycji. Błędy można ponowić od początku lub usunąć („Zapomnij”). „Resetuj licznik” zeruje statystyki zakończonych i pominiętych pobrań, zachowując historię, pliki, błędy i bieżące zadania; ustawienie jest trwałe.
 - Neutralne powiadomienie systemowe po zakończeniu każdego zlecenia (liczby bez nazw i adresów), również przy zamkniętym panelu, dopóki Chrome działa. Niezakończone lub odroczone pozycje opóźniają powiadomienie, błędy są oznaczane jako wymagające uwagi. Po ponownym uruchomieniu Chrome oczekujące powiadomienia są dostarczane; widoczność zależy od systemowych ustawień powiadomień.
-- Silnik działa w tle bez otwartego okna PowerShella; zamknięcie popupu nie przerywa pobrań.
+- Kliknięcie ikony Chrome automatycznie uruchamia lokalny silnik i łączy go z panelem po jednorazowej rejestracji Native Messaging. Silnik działa w tle bez otwartego okna PowerShella; zamknięcie popupu nie przerywa pobrań.
 
 ## Instalacja i uruchomienie
 
@@ -24,11 +24,11 @@ Uniwersalny, lokalny menedżer materiałów wideo: rozszerzenie Chrome MV3 oraz 
 
 1. Zainstaluj Python 3.12 z launcherem `py.exe`, Chrome oraz FFmpeg i FFprobe dostępne w PATH. Opcjonalnie zainstaluj aria2 (np. `winget install aria2.aria2`).
 2. Uruchom `install.bat`, który tworzy lokalne środowisko `.venv` i instaluje zależności.
-3. Uruchom `start.bat` lub bezpośrednio `start_background.vbs`. Silnik uruchomi się w tle. `start_console.bat` służy wyłącznie do diagnostyki, gdy silnik nie działa.
-4. W Chrome otwórz `chrome://extensions/`, włącz tryb programisty, wybierz „Załaduj rozpakowane” i wskaż folder `chrome_extension`.
-5. Przy pierwszym połączeniu użyj tokenu wygenerowanego lokalnie w `%LOCALAPPDATA%\TranyVid\token.txt`. W PowerShellu można odczytać go poleceniem `Get-Content "$env:LOCALAPPDATA\TranyVid\token.txt"`. Traktuj token jak poufne hasło. Rozszerzenie zachowuje go lokalnie.
+3. W Chrome otwórz `chrome://extensions/`, włącz tryb programisty, wybierz „Załaduj rozpakowane” i wskaż folder `chrome_extension`.
+4. Uruchom **jednorazowo** `register_native.bat`. Rejestrator wykryje ID rozszerzenia w bieżącym profilu lub poprosi o jego podanie z chrome://extensions.
+5. Kliknij ikonę TranyVid. Lokalny komponent uruchomi silnik, jeśli nie działa, i przekaże token automatycznie tylko zarejestrowanemu rozszerzeniu. `start.bat` i ręczne połączenie z tokenem pozostają awaryjną alternatywą.
 6. Wpisz ręcznie pełną ścieżkę aktywnego katalogu (brakujące katalogi zostaną utworzone przy zapisie), zatwierdź Enterem lub „Zapisz”, wskaż dozwolone materiały i dodaj je do kolejki. Silnik i katalog pozostają niezależne od aktualnie otwartej karty.
-7. Po aktualizacji backendu poczekaj na zakończenie kolejki, zatrzymaj poprzedni proces silnika i uruchom `start.bat` ponownie. Odśwież rozszerzenie w `chrome://extensions/`, nie usuwaj go, aby zachować ustawienia. Pełna procedura w [instrukcji instalacji](docs/INSTALACJA.md).
+7. Po aktualizacji backendu wstrzymaj kolejkę, poczekaj na 0 aktywnych transferów, zatrzymaj poprzedni proces silnika, w razie potrzeby ponownie zarejestruj komponent i kliknij ikonę. Odśwież rozszerzenie w `chrome://extensions/`, nie usuwaj go, aby zachować ustawienia. Pełna procedura w [instrukcji instalacji](docs/INSTALACJA.md).
 
 ## Architektura i bezpieczeństwo
 

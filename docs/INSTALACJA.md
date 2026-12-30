@@ -1,4 +1,4 @@
-# Instalacja TranyVid 0.4.0 na innym komputerze
+# Instalacja TranyVid 0.4.1 na innym komputerze
 
 ## 1. Obsługiwane środowisko
 
@@ -18,14 +18,14 @@ Windows 11 i Chrome są konfiguracją zweryfikowaną. Inne przeglądarki oparte 
 
 ## 2. Pobranie kodu
 
-Z repozytorium [TranyVid](https://github.com/emielregis2/TranyVid) pobierz archiwum kodu lub sklonuj repozytorium, jeżeli masz dostęp. Dla instalacji udokumentowanej w tym pliku wybierz wydanie `v0.4.0`; bieżąca dokumentacja może być nowsza niż sam tag.
+Z repozytorium [TranyVid](https://github.com/emielregis2/TranyVid) pobierz archiwum kodu lub sklonuj repozytorium, jeżeli masz dostęp. Dla instalacji udokumentowanej w tym pliku wybierz wydanie `v0.4.1`; bieżąca dokumentacja może być nowsza niż sam tag.
 
 Git (w PowerShell):
 
 ```powershell
 git clone https://github.com/emielregis2/TranyVid.git
 Set-Location TranyVid
-git checkout v0.4.0
+git checkout v0.4.1
 ```
 
 Alternatywa: pobierz ZIP z kodem, rozpakuj do stałego katalogu, np. `C:\Tools\TranyVid`. Nie uruchamiaj programu z wnętrza archiwum ZIP ani z katalogu, który zostanie później usunięty. Do instalacji nie kopiuj środowiska .venv z innego komputera.
@@ -60,34 +60,21 @@ Ostatnie polecenie jest opcjonalne. Brak aria2c nie uniemożliwia używania prog
 
 Instalator tworzy .venv z Pythonem 3.12, instaluje przypiętą wersję yt-dlp z requirements.txt i sprawdza dostępność narzędzi. Nie wymaga samodzielnego aktywowania .venv. Informacja o braku FFmpeg/FFprobe oznacza konieczność poprawienia instalacji lub PATH przed pobieraniem.
 
-## 4. Uruchomienie lokalnego silnika
+## 4. Instalacja rozszerzenia Chrome i jednorazowa rejestracja
 
-Uruchom `start.bat` dwuklikiem lub w PowerShell:
+1. Otwórz chrome://extensions/, włącz tryb programisty i wybierz „Załaduj rozpakowane”.
+2. Wskaż podkatalog chrome_extension projektu i przypnij TranyVid do paska narzędzi.
+3. Uruchom jednorazowo register_native.bat (nie wymaga administratora). Rejestrator kompiluje lokalny komponent z systemowego .NET Framework 4.x i rozpoznaje ID rozszerzenia na podstawie ścieżki instalacji w profilu Chrome. Jeśli Chrome nie zapisał jeszcze ustawień, odczytaj ID na chrome://extensions/ i podaj je w rejestratorze.
+4. Odśwież rozszerzenie i zaakceptuj, jeśli Chrome zapyta o uprawnienie do komunikacji z lokalną aplikacją.
+5. Kliknij ikonę TranyVid — silnik zostanie automatycznie uruchomiony i połączony z rozszerzeniem. Po ponownym uruchomieniu Windows wystarczy ponownie kliknąć ikonę. Status ręcznej pauzy nie zmienia się automatycznie.
 
-```powershell
-.\start.bat
-```
+Na każdym komputerze rejestrację wykonuje się osobno. Po przeniesieniu instalacji do innego katalogu lub zmianie identyfikatora rozszerzenia należy ponowić rejestrację. Chrome Native Messaging jest zarejestrowane w HKCU, manifest w %LOCALAPPDATA%\\TranyVid, a dozwolone jest wyłącznie wskazane rozszerzenie. Powiadomienia wymagają zezwolenia Chrome i systemu Windows.
 
-Skrypt uruchamia silnik w tle za pomocą start_background.vbs. Nie trzeba utrzymywać otwartego okna PowerShell. Port lokalny: 127.0.0.1:18745. Program chroni się przed uruchomieniem drugiej instancji, ale nie uruchamia się automatycznie po każdym logowaniu do Windows — po ponownym uruchomieniu komputera uruchom start.bat.
+## 5. Tryb ręczny i ustawienie katalogu
 
-Opcjonalna kontrola: `Test-NetConnection 127.0.0.1 -Port 18745`. Jeżeli port jest niedostępny, sprawdź sekcję diagnostyczną poniżej.
+W razie problemu z rejestracją nadal działa start.bat, uruchamiający silnik w tle. Pole tokenu w panelu jest opcją awaryjną; poufny token znajduje się w %LOCALAPPDATA%\\TranyVid\\token.txt. Nie udostępniaj tokenu ani nie przenoś go na inny komputer.
 
-## 5. Instalacja rozszerzenia Chrome
-
-1. Otwórz `chrome://extensions/`.
-2. Włącz tryb programisty.
-3. Kliknij „Załaduj rozpakowane” i wskaż **podkatalog chrome_extension** projektu.
-4. Przypnij rozszerzenie TranyVid do paska narzędzi.
-5. Otwórz panel. Przy pierwszym połączeniu potrzebujesz tokenu utworzonego przez lokalny silnik. Skopiuj go z pliku:
-
-```powershell
-Get-Content "$env:LOCALAPPDATA\TranyVid\token.txt"
-```
-
-Wklej token do pola połączenia i kliknij „Połącz”. Status powinien zmienić się na „Połączony”. Token jest zapamiętywany w profilu Chrome — przy normalnym kolejnym uruchomieniu nie trzeba go wpisywać ponownie. Nie umieszczaj go w GitHubie, raportach, zrzutach ekranu ani wiadomościach. Nie przenoś tokenu na nowy komputer; nowa instalacja tworzy swój własny.
-
-6. Ustaw aktywny katalog docelowy, np. `D:\Video\Test` (gdy masz dysk D:) lub `C:\Users\Public\Videos\Test`. Możesz wpisać własną pełną ścieżkę i nacisnąć Zapisz/Enter lub wybrać katalog w oknie Windows. Brakujące foldery zostaną utworzone, jeśli pozwalają na to prawa zapisu.
-7. Powiadomienia wymagają zezwolenia Chrome i włączonych powiadomień systemowych Windows. Jeżeli Chrome poprosi o akceptację uprawnienia rozszerzenia do powiadomień, potwierdź je, jeżeli chcesz korzystać z alertów.
+Ustaw aktywny katalog docelowy, np. D:\\Video\\Test, lub wybierz go w oknie Windows. Brakujący folder zostanie utworzony, jeśli pozwalają na to prawa zapisu.
 
 ## 6. Pierwszy test
 
@@ -98,10 +85,10 @@ Użyj własnego lub legalnie udostępnionego materiału testowego obsługiwanego
 Aktualizuj w tym samym katalogu, aby zachować identyfikator załadowanego rozszerzenia i jego ustawienia.
 
 1. W panelu użyj „Wstrzymaj pobieranie” i poczekaj na 0 zadań w toku. Oczekujące i odroczone mogą pozostać w trwałej kolejce; nie trzeba jej opróżniać.
-2. Zamknij panel rozszerzenia i zatrzymaj wyłącznie proces silnika TranyVid. Jeżeli pracuje w konsoli, użyj Ctrl+C; w trybie tła użyj Menedżera zadań (szczegóły/wiersz polecenia) i upewnij się, że jest to proces Python uruchamiający plik backend\background_launcher.py z katalogu Twojej instalacji. Nie kończ wszystkich procesów Python. Jeśli stara wersja uruchomiła równocześnie dwa silniki na porcie 18745, po bezpiecznej pauzie trzeba zatrzymać oba zweryfikowane procesy przed uruchomieniem nowej wersji. Od 0.4.0 oba tryby współdzielą blokadę instancji; nie uruchamiaj starszego kodu obok nowego.
+2. Zamknij panel rozszerzenia i zatrzymaj wyłącznie proces silnika TranyVid. Jeżeli pracuje w konsoli, użyj Ctrl+C; w trybie tła użyj Menedżera zadań (szczegóły/wiersz polecenia) i upewnij się, że jest to proces python.exe lub pythonw.exe uruchamiający plik backend\background_launcher.py z katalogu Twojej instalacji. Nie kończ wszystkich procesów Python. Jeśli stara wersja uruchomiła równocześnie dwa silniki na porcie 18745, po bezpiecznej pauzie trzeba zatrzymać oba zweryfikowane procesy przed uruchomieniem nowej wersji. Od 0.4.0 oba tryby współdzielą blokadę instancji; nie uruchamiaj starszego kodu obok nowego.
 3. Gdy silnik jest zatrzymany, możesz wykonać kopię lokalnej bazy queue.sqlite3 z katalogu %LOCALAPPDATA%\TranyVid do bezpiecznej lokalizacji. Nie przesyłaj jej do repozytorium.
 4. Uaktualnij pliki kodu. W klonie Git użyj np. `git fetch --tags` i przejdź do wybranej wersji (dla gałęzi main: `git checkout main`, następnie `git pull --ff-only`). W instalacji z ZIP zastąp pliki źródłowe nową wersją, pozostawiając katalog instalacji.
-5. Uruchom ponownie install.bat, aby zaktualizować zależności, jeśli zostały zmienione, następnie start.bat.
+5. Uruchom ponownie install.bat, aby zaktualizować zależności, jeśli zostały zmienione, następnie register_native.bat, jeżeli aktualizacja dotyczy komponentu uruchomieniowego.
 6. W chrome://extensions/ kliknij „Odśwież” przy TranyVid. **Nie usuwaj i nie instaluj rozszerzenia od nowa**, gdy nie jest to konieczne.
 7. Otwórz panel, sprawdź status połączenia, katalog oraz historię. Aktualizacja silnika automatycznie migruje lokalną bazę w sposób niedestrukcyjny.
 

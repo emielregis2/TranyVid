@@ -1,4 +1,6 @@
-# Testy TranyVid — stan 0.4.0 i historia regresji
+# Testy TranyVid — stan 0.4.1 i historia regresji
+
+**Wersja 0.4.1:** 54/54 testy jednostkowe, 5/5 testy JavaScript PASS; testy rejestracji na dokładny identyfikator, odrzucenia nieprawidłowego identyfikatora i nieznanego polecenia, automatycznego połączenia i współbieżnych kliknięć. Na PX13 potwierdzono poprawną rejestrację w obu widokach HKCU, protokół Native Messaging i zimny start lokalnego silnika przez binarną ramkę (ok. 3,42 s); 599 zadań pozostawało w kolejce z zachowaną pauzą. Nie przetestowano jeszcze kliknięcia w rzeczywistym Chrome ani instalacji na innym komputerze.
 
 **Wersja 0.4.0:** 52/52 testy jednostkowe, 4/4 testy JavaScript, folder_smoke i integration_smoke PASS; supervisor_range_smoke PASS (9 różnych pozycji Range, 8 równoległych żądań). Testy symulowanych woluminów, rezerwacji, braku miejsca, zachowania fragmentów, automatycznego odblokowania, komunikacji nadrzędny/roboczy i blokady procesu; lokalny disk_guard_smoke sprawdza MP4 i TS z wymuszoną odmową i odzyskaniem pojemności. Nie wypełnia rzeczywistego dysku.
 

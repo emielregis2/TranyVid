@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 0.4.1 — automatyczne uruchamianie po kliknięciu rozszerzenia
+- Natywny komponent Windows, rejestrowany jednorazowo dla aktualnie załadowanego rozszerzenia Chrome. Kiedy lokalny silnik nie działa, uruchamia go jako niezależny ukryty proces; gdy działa, tylko nawiązuje połączenie.
+- Automatyczne przekazanie lokalnego tokenu do dozwolonego rozszerzenia, ścisły wykaz identyfikatorów i tylko jedno polecenie „ensure”, bez dowolnych poleceń systemowych. Rejestracja HKCU bez uprawnień administratora; rejestrator wykrywa ścieżkę instalacji i identyfikator Chrome na każdym komputerze.
+- Komponent uruchamia proces bez dziedziczenia uchwytów kanału Chrome; zamknięcie okna rozszerzenia nie zatrzymuje silnika. Automatyczny start nie zmienia statusu ręcznej pauzy. Ręczne start.bat pozostaje awaryjną alternatywą.
+
 ## 0.4.0 — ochrona wolnego miejsca
 - Kontrola pojemności docelowego woluminu przy przydziale zadania, po analizie rozmiaru wybranego źródła, przed konwersją i co około sekundę podczas aktywnego transferu. Rezerwa domyślnie 5 GiB, konfigurowalna 1–100 GiB.
 - Wspólna rezerwacja dla zadań na tym samym woluminie, niezależna dla innych woluminów. Budżet konserwatywny uwzględnia jednoczesne istnienie źródła, scalonych strumieni i wyniku MP4. Przy braku metadanych wykorzystywana jest ostrożna wartość szacunkowa oraz kontrola w trakcie.

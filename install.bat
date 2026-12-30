@@ -13,5 +13,6 @@ where aria2c >nul 2>nul || echo Opcjonalnie: winget install aria2.aria2
 echo.
 echo W Chrome wejdz do chrome://extensions, wlacz tryb programisty
 echo i wybierz "Zaladuj rozpakowane": "%~dp0chrome_extension"
-echo Nastepnie uruchom start.bat i wklej token w rozszerzeniu.
+echo Po zaladowaniu rozszerzenia uruchom JEDNORAZOWO register_native.bat.
+echo Potem wystarczy kliknac ikone TranyVid w Chrome; start.bat jest opcjonalny.
 pause

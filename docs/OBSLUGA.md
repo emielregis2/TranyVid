@@ -1,6 +1,8 @@
-# Przewodnik użytkownika TranyVid 0.4.0
+# Przewodnik użytkownika TranyVid 0.4.1
 
 ## 1. Wybór materiałów
+
+Po jednorazowej rejestracji register_native.bat wystarczy kliknąć ikonę TranyVid w Chrome. Jeżeli silnik jest zatrzymany, pojawi się informacja „Uruchamianie…”, a po kilku sekundach połączenie zostanie nawiązane automatycznie z lokalnym tokenem. Nie musisz uruchamiać start.bat ani wpisywać tokenu. Jeśli silnik już działa, panel tylko się z nim łączy. Wcześniejsza ręczna pauza pozostaje zachowana; użyj „Wznów pobieranie”, jeśli chcesz reaktywować kolejkę.
 
 Otwórz stronę z materiałami, do których pobrania masz uprawnienia, i kliknij ikonę TranyVid. Rozszerzenie analizuje aktualną kartę, a nie wszystkie otwarte strony. Wykrywa film główny i powiązane filmy na podstawie elementów dokumentu; również elementy poza widocznym obszarem. Wszystkie wykryte pozycje (do 50) są od razu dostępne i zaznaczone. Warianty formatu, rozdzielczości i kodeka są pomijane jako odrębne filmy.
 
